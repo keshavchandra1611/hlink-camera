@@ -304,6 +304,33 @@ test('startFfmpeg says so plainly when conversion is needed but no encoder exist
   assert.strictEqual(spawned, true, 'copying needs no encoder');
 });
 
+// Real stderr from Fedora's ffmpeg-free: it has no HEVC decoder, and lists h264_nvenc on a computer with no NVIDIA card.
+const CANNOT_CONVERT = {
+  'no HEVC decoder': '[vist#0:0/hevc @ 0x1] Decoding requested, but no decoder found for: hevc\nError opening output file pipe:1.\nError opening output files: Invalid argument\n',
+  'encoder will not open': '[h264_nvenc @ 0x1] Cannot load libcuda.so.1\n[vost#0:0/h264_nvenc @ 0x1] [enc:h264_nvenc @ 0x2] Error while opening encoder - maybe incorrect parameters such as bit_rate, rate, width or height.\n[vost#0:0/h264_nvenc @ 0x1] [enc:h264_nvenc @ 0x2] Could not open encoder before EOF\n',
+};
+for (const [name, stderr] of Object.entries(CANNOT_CONVERT)) {
+  test(`startFfmpeg reports "cannot convert" when converting fails (${name}), so the camera gets switched to H.264`, async () => {
+    const { spawn, calls } = fakeSpawn();
+    const exit = new Promise<any>((resolve) => startFfmpeg('rtsp://x/11', { codec: 'hevc', encoder: 'h264_nvenc', spawn: spawn as any, onData() {}, onExit: resolve }));
+    calls[0].child.stderr.write(stderr);
+    await new Promise((r) => setImmediate(r));
+    calls[0].child.emit('exit', 218, null);
+    const info = await exit;
+    assert.strictEqual(info.noEncoder, true);
+    assert.match(info.message, /cannot convert/);
+  });
+}
+
+test('startFfmpeg does not call a copy failure "cannot convert"', async () => {
+  const { spawn, calls } = fakeSpawn();
+  const exit = new Promise<any>((resolve) => startFfmpeg('rtsp://x/11', { codec: 'h264', spawn: spawn as any, onData() {}, onExit: resolve }));
+  calls[0].child.stderr.write('Error opening output files: Invalid argument\n');
+  await new Promise((r) => setImmediate(r));
+  calls[0].child.emit('exit', 1, null);
+  assert.ok(!(await exit).noEncoder);
+});
+
 test('detectEncoder finds an encoder on this computer', async () => {
   const e = await detectEncoder();
   assert.ok(e === null || typeof e === 'string');

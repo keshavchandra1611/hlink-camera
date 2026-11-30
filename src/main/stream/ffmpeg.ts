@@ -173,6 +173,13 @@ export function startFfmpeg(url: string, { spawn = childProcess.spawn, onData, o
   child.on('exit', (code, signal) => {
     exited = true;
     live.delete(child);
+    // Converting failed in ffmpeg itself: it cannot decode the camera's codec (Fedora's ffmpeg-free has no HEVC decoder),
+    // or the encoder it lists will not open (h264_nvenc with no NVIDIA card). Report it like "no encoder" so the camera
+    // is switched to H.264 and the video is copied instead.
+    if (codec !== 'h264' && /no decoder found|error while opening encoder|could not open encoder/i.test(stderr)) {
+      report({ code, signal, noEncoder: true, message: "This computer's ffmpeg cannot convert the camera video. Set the camera's video to H.264 (Video tab), or install a full ffmpeg." });
+      return;
+    }
     const lines = stderr.split('\n').map((l) => l.trim()).filter(Boolean);
     report({
       code,
