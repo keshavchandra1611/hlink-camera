@@ -19,7 +19,13 @@
       <button id="ble-copy" hidden>Copy</button>
     </section>
     <section id="panel-wifi"><h2>2. Wi-Fi setup</h2><p class="muted">Send Wi-Fi details to the camera.</p></section>
-    <section id="panel-discovery"><h2>3. Find on network</h2><p class="muted">Discover the camera's IP address.</p></section>
+    <section id="panel-discovery">
+      <h2>3. Find on network</h2>
+      <p class="muted">Discover the camera's IP address.</p>
+      <div class="row"><button id="disc-run">Discover</button><span id="disc-selected" class="muted"></span></div>
+      <ul id="disc-list" class="list"></ul>
+      <p id="disc-status" class="muted" role="status"></p>
+    </section>
     <section id="panel-live"><h2>4. Live view</h2><p class="muted">Watch the camera stream.</p></section>
   </main>
   <script src="ble.js"></script>

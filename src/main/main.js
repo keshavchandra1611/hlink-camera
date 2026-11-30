@@ -1,5 +1,6 @@
 const { app, BrowserWindow, ipcMain, safeStorage } = require('electron');
 const { createSettings } = require('./settings');
+const { discoverCameras } = require('./discovery');
 const { createBleChooser } = require('./ble-chooser');
 const path = require('node:path');
 
@@ -25,6 +26,14 @@ const bleChooser = createBleChooser();
 ipcMain.handle('ble:devices', () => bleChooser.list());
 ipcMain.handle('ble:choose', (_e, id) => bleChooser.choose(id));
 ipcMain.handle('ble:cancel', () => bleChooser.cancel());
+
+ipcMain.handle('discovery:run', async () => {
+  try {
+    return await discoverCameras();
+  } catch (err) {
+    return { cameras: [], error: err.message };
+  }
+});
 
 let settings;
 function registerSettingsIpc() {

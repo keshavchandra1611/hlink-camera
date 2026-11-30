@@ -80,3 +80,62 @@
     }
   });
 })();
+
+// --- Discovery panel ---
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const runBtn = $('disc-run');
+  const listEl = $('disc-list');
+  const statusEl = $('disc-status');
+  const selectedEl = $('disc-selected');
+
+  function showSelected(ip) {
+    selectedEl.textContent = ip ? `Selected: ${ip}` : '';
+  }
+
+  function select(ip) {
+    return window.api.settings.set('lastCameraIp', ip).then(() => {
+      showSelected(ip);
+      document.dispatchEvent(new CustomEvent('camera-selected', { detail: { ip } }));
+    });
+  }
+
+  function render(cameras) {
+    listEl.textContent = '';
+    for (const c of cameras) {
+      const li = document.createElement('li');
+      const label = document.createElement('span');
+      label.textContent = `${c.ip}${c.name ? ` (${c.name})` : ''} [${c.sources.join(', ')}]`;
+      const btn = document.createElement('button');
+      btn.textContent = 'Use this camera';
+      btn.addEventListener('click', () => {
+        select(c.ip).catch((e) => { statusEl.textContent = `error: ${e.message}`; });
+      });
+      li.append(label, btn);
+      listEl.append(li);
+    }
+  }
+
+  runBtn.addEventListener('click', async () => {
+    runBtn.disabled = true;
+    statusEl.classList.remove('error');
+    statusEl.textContent = 'Searching the network…';
+    try {
+      const { cameras, error } = await window.api.discovery.run();
+      render(cameras);
+      if (error) {
+        statusEl.classList.add('error');
+        statusEl.textContent = error;
+      } else {
+        statusEl.textContent = cameras.length ? `Found ${cameras.length}. Pick one.` : 'No cameras found.';
+      }
+    } catch (err) {
+      statusEl.classList.add('error');
+      statusEl.textContent = `error: ${err.message}`;
+    } finally {
+      runBtn.disabled = false;
+    }
+  });
+
+  window.api.settings.get('lastCameraIp').then(showSelected).catch(() => {});
+})();

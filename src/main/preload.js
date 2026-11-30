@@ -7,6 +7,9 @@ contextBridge.exposeInMainWorld('api', {
     choose: (deviceId) => ipcRenderer.invoke('ble:choose', deviceId),
     cancel: () => ipcRenderer.invoke('ble:cancel'),
   },
+  discovery: {
+    run: () => ipcRenderer.invoke('discovery:run'),
+  },
   settings: {
     get: (key) => ipcRenderer.invoke('settings:get', key),
     set: (key, value) => ipcRenderer.invoke('settings:set', key, value),
