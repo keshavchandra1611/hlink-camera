@@ -15,7 +15,8 @@ export interface StreamServerOptions {
 }
 
 export interface StreamServer {
-  start(url: string): Promise<{ port: number; token: string }>;
+  /** `codec` skips the probe when the caller already knows what the camera sends */
+  start(url: string, opts?: { codec?: string }): Promise<{ port: number; token: string }>;
   stop(): void;
 }
 
@@ -37,9 +38,9 @@ export function createStreamServer({ startFfmpeg, probeCodec, probeEncoder, onEx
     }
   }
 
-  async function start(url: string): Promise<{ port: number; token: string }> {
+  async function start(url: string, opts: { codec?: string } = {}): Promise<{ port: number; token: string }> {
     stop();
-    const codec = probeCodec ? await probeCodec(url) : undefined;
+    const codec = opts.codec ?? (probeCodec ? await probeCodec(url) : undefined);
     const encoder = codec !== 'h264' && probeEncoder ? await probeEncoder() : undefined;
     const token = crypto.randomBytes(16).toString('hex');
     const server = new WebSocketServer({

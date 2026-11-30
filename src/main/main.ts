@@ -105,6 +105,14 @@ function registerSettingsIpc(): void {
     getPath: () => settings.get('rtspPath'),
     savePath: (p: string) => settings.set('rtspPath', p),
     probePath,
+    // This computer cannot convert video: make the camera send H.264 (profile 1 = H264 main) so it can be copied as it is.
+    useH264: async (ip) => {
+      const creds = camCreds();
+      const current = await cameraApi.getVideo(ip, creds);
+      if (current.profile >= 0 && current.profile <= 2) return 'already';
+      await cameraApi.setCodec(ip, { videomode: current.videomode, vinorm: current.vinorm, profile: 1 }, creds);
+      return 'switched';
+    },
   });
   ipcMain.handle('stream:start', async (_e, { ip }: { ip?: string } = {}) => {
     try {

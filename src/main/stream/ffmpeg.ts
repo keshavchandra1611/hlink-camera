@@ -37,7 +37,7 @@ export function resolveBinary(name: string): string {
 // Only copy when the camera is known to send H.264; HEVC (and unknown) is transcoded
 // because Chromium MSE cannot be relied on to play HEVC.
 // H.264 encoders to try, best first. libx264 is the usual one; the others are for computers whose ffmpeg was built without it.
-export const ENCODERS = ['libx264', 'h264_videotoolbox', 'h264_nvenc', 'h264_qsv', 'h264_amf', 'h264_mf', 'libopenh264'] as const;
+export const ENCODERS = ['libx264', 'h264_videotoolbox', 'h264_nvenc', 'h264_qsv', 'h264_amf', 'h264_mf', 'libopenh264', 'h264_v4l2m2m'] as const;
 export type Encoder = (typeof ENCODERS)[number];
 
 /** Reads the output of `ffmpeg -encoders` and returns the first H.264 encoder from ENCODERS that is listed, or null. */
@@ -57,7 +57,7 @@ function encodeArgs(encoder: Encoder): string[] {
       return ['-c:v', encoder, '-realtime', '1', '-b:v', '3M', ...scale, '-pix_fmt', 'yuv420p', ...GOP];
     case 'h264_amf':
       return ['-c:v', encoder, '-usage', 'ultralowlatency', '-b:v', '3M', ...scale, '-pix_fmt', 'yuv420p', ...GOP];
-    default: // h264_nvenc, h264_qsv, h264_mf, libopenh264
+    default: // h264_nvenc, h264_qsv, h264_mf, libopenh264, h264_v4l2m2m (Linux boards)
       return ['-c:v', encoder, '-b:v', '3M', ...scale, '-pix_fmt', 'yuv420p', ...GOP];
   }
 }
@@ -117,6 +117,8 @@ export interface ExitInfo {
   signal?: NodeJS.Signals | null;
   reason?: 'auth-required' | 'not-found' | null;
   missing?: boolean;
+  /** this computer's ffmpeg cannot convert video (no H.264 encoder) and the camera video is not known to be H.264 */
+  noEncoder?: boolean;
   message: string;
 }
 
@@ -145,7 +147,7 @@ export function startFfmpeg(url: string, { spawn = childProcess.spawn, onData, o
   };
 
   if (codec !== 'h264' && encoder === null) {
-    setImmediate(() => report({ code: null, message: "This computer's ffmpeg has no H.264 encoder, so it cannot convert the camera video. Set the camera's video to H.264 (Video tab), or run npm install in the app folder to get a full ffmpeg." }));
+    setImmediate(() => report({ code: null, noEncoder: true, message: "This computer's ffmpeg has no H.264 encoder, so it cannot convert the camera video. Set the camera's video to H.264 (Video tab), or install a full ffmpeg (on Linux: sudo apt install ffmpeg)." }));
     return { stop() { stopped = true; } };
   }
   try {

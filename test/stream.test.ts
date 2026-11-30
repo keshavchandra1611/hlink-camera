@@ -181,7 +181,7 @@ test('server reports ffmpeg exit through onExit', async () => {
 function fakeServer() {
   const s: any = { starts: [], stops: 0, onExit: null, onData: null };
   s.server = {
-    start: async (url) => { s.starts.push(url); return { port: 1000 + s.starts.length, token: 't' }; },
+    start: async (url, opts?) => { s.starts.push(url); (s.opts ||= []).push(opts); return { port: 1000 + s.starts.length, token: 't' }; },
     stop: () => { s.stops++; },
   };
   return s;
@@ -307,4 +307,74 @@ test('startFfmpeg says so plainly when conversion is needed but no encoder exist
 test('detectEncoder finds an encoder on this computer', async () => {
   const e = await detectEncoder();
   assert.ok(e === null || typeof e === 'string');
+});
+
+const tick = async () => { await new Promise((r) => setImmediate(r)); await new Promise((r) => setImmediate(r)); };
+
+test('controller: no encoder -> switches the camera to H.264 once, waits, then tries again', async () => {
+  const fs_ = fakeServer();
+  const events: any[] = [];
+  const slept: number[] = [];
+  const asked: string[] = [];
+  const c = createStreamController({
+    makeServer: (hooks) => { Object.assign(fs_, hooks); return fs_.server; },
+    send: (e) => events.push(e),
+    sleep: async (ms) => { slept.push(ms); },
+    useH264: async (ip) => { asked.push(ip); return 'switched'; },
+  });
+  await c.start({ ip: '10.0.0.7' });
+  fs_.onExit({ noEncoder: true, message: 'no encoder' });
+  await tick();
+  assert.deepStrictEqual(asked, ['10.0.0.7']);
+  assert.ok(slept.includes(5000), 'gives the camera time to restart its video');
+  assert.strictEqual(fs_.starts.length, 2);
+  assert.ok(events.some((e) => /set to H\.264/.test(e.message ?? '')));
+  // still no encoder after that: no endless loop, a clear error
+  fs_.onExit({ noEncoder: true, message: 'no encoder' });
+  await tick();
+  assert.strictEqual(asked.length, 1);
+  assert.strictEqual(fs_.starts.length, 2);
+  assert.strictEqual(events.at(-1).state, 'error');
+});
+
+test('controller: camera already H.264 -> next try copies the video without asking ffprobe', async () => {
+  const fs_ = fakeServer();
+  const c = createStreamController({
+    makeServer: (hooks) => { Object.assign(fs_, hooks); return fs_.server; },
+    send: () => {},
+    sleep: async () => {},
+    useH264: async () => 'already',
+  });
+  await c.start({ ip: '10.0.0.7' });
+  assert.strictEqual(fs_.opts[0], undefined);
+  fs_.onExit({ noEncoder: true, message: 'no encoder' });
+  await tick();
+  assert.deepStrictEqual(fs_.opts[1], { codec: 'h264' });
+});
+
+test('controller: if switching the camera fails the error says why and nothing retries', async () => {
+  const fs_ = fakeServer();
+  const events: any[] = [];
+  const c = createStreamController({
+    makeServer: (hooks) => { Object.assign(fs_, hooks); return fs_.server; },
+    send: (e) => events.push(e),
+    sleep: async () => {},
+    useH264: async () => { throw new Error('Camera rejected the login (401).'); },
+  });
+  await c.start({ ip: '10.0.0.7' });
+  fs_.onExit({ noEncoder: true, message: 'no encoder' });
+  await tick();
+  assert.strictEqual(fs_.starts.length, 1);
+  assert.strictEqual(events.at(-1).state, 'error');
+  assert.match(events.at(-1).message, /no encoder.*401/);
+});
+
+test('server: a known codec skips the probe', async () => {
+  let probed = 0;
+  let got: any;
+  const server = createStreamServer({ startFfmpeg: (url, o) => { got = o; return { stop() {} }; }, probeCodec: async () => { probed++; return 'hevc'; } });
+  await server.start('rtsp://x/11', { codec: 'h264' });
+  assert.strictEqual(probed, 0);
+  assert.strictEqual(got.codec, 'h264');
+  server.stop();
 });

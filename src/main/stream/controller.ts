@@ -18,12 +18,17 @@ export interface ControllerOptions {
   getPath?: () => unknown;
   savePath?: (path: string) => void;
   probePath?: (ip: string, creds: { user?: string | null; pass?: string | null }) => Promise<string | null>;
+  /**
+   * Called when this computer cannot convert video. Makes the camera send H.264 and resolves 'switched' (the camera
+   * needs a moment to restart its video) or 'already' (it was H.264 all along, so the video can simply be copied).
+   */
+  useH264?: (ip: string) => Promise<'switched' | 'already'>;
   sleep?: (ms: number) => Promise<void>;
 }
 
 // Orchestrates one live stream: start, auth/path handling, reconnect with backoff.
 export function createStreamController({
-  makeServer, send, getCredentials, discover, saveIp, getPath, savePath, probePath,
+  makeServer, send, getCredentials, discover, saveIp, getPath, savePath, probePath, useH264,
   sleep = (ms) => new Promise((r) => setTimeout(r, ms)),
 }: ControllerOptions) {
   let server: StreamServer | null = null;
@@ -33,6 +38,8 @@ export function createStreamController({
   let attempt = 0;
   let discovered = false;
   let pathProbed = false;
+  let triedH264 = false;
+  let knownCodec: string | undefined;
 
   function teardown(): void {
     if (server) { try { server.stop(); } catch { /* ignore */ } }
@@ -53,7 +60,7 @@ export function createStreamController({
         },
         onExit: (info) => handleExit(gen, info),
       });
-      const { port, token } = await server!.start(url);
+      const { port, token } = await server!.start(url, knownCodec ? { codec: knownCodec } : undefined);
       if (gen !== generation) return;
       send({ state: 'connecting', port, token });
     } catch (err) {
@@ -71,6 +78,22 @@ export function createStreamController({
     if (info.missing) {
       send({ state: 'error', message: info.message });
       return;
+    }
+    if (info.noEncoder) {
+      if (triedH264 || !useH264 || !ip) { send({ state: 'error', message: info.message }); return; }
+      triedH264 = true;
+      send({ state: 'connecting', message: "This computer cannot convert video, so the camera is being set to H.264…" });
+      try {
+        const how = await useH264(ip);
+        if (gen !== generation) return;
+        if (how === 'already') knownCodec = 'h264'; // it was H.264 already; ffmpeg just could not tell
+        else await sleep(5000); // the camera restarts its video after the change
+      } catch (err) {
+        if (gen === generation) send({ state: 'error', message: `${info.message} (Switching the camera to H.264 failed: ${(err as Error).message})` });
+        return;
+      }
+      if (gen !== generation) return;
+      return launch(gen);
     }
     if (info.reason === 'not-found' && !pathProbed && probePath) {
       pathProbed = true;
@@ -120,6 +143,8 @@ export function createStreamController({
       attempt = 0;
       discovered = false;
       pathProbed = false;
+      triedH264 = false;
+      knownCodec = undefined;
       const saved = getPath ? getPath() : null;
       path = typeof saved === 'string' && SAFE_PATH.test(saved) ? saved : '11';
       send({ state: 'connecting' });
