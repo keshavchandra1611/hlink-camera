@@ -1,0 +1,41 @@
+import { contextBridge, ipcRenderer } from 'electron';
+import type { Api } from '../shared/types';
+
+const api: Api = {
+  ping: () => ipcRenderer.invoke('ping'),
+  ble: {
+    devices: () => ipcRenderer.invoke('ble:devices'),
+    choose: (deviceId) => ipcRenderer.invoke('ble:choose', deviceId),
+    cancel: () => ipcRenderer.invoke('ble:cancel'),
+  },
+  theme: {
+    get: () => ipcRenderer.invoke('theme:get'),
+    set: (mode) => ipcRenderer.invoke('theme:set', mode),
+  },
+  camera: {
+    getVideo: (ip) => ipcRenderer.invoke('camera:getVideo', { ip }),
+    setVideo: (payload) => ipcRenderer.invoke('camera:setVideo', payload),
+  },
+  hds: {
+    find: (uid, totalMs) => ipcRenderer.invoke('hds:find', { uid, totalMs }),
+    cancel: () => ipcRenderer.invoke('hds:cancel'),
+    onRound: (cb) => { ipcRenderer.on('hds:round', (_e, info) => cb(info)); },
+  },
+  discovery: {
+    run: () => ipcRenderer.invoke('discovery:run'),
+  },
+  stream: {
+    start: (ip) => ipcRenderer.invoke('stream:start', { ip }),
+    stop: () => ipcRenderer.invoke('stream:stop'),
+    onStatus: (cb) => { ipcRenderer.on('stream:status', (_e, status) => cb(status)); },
+  },
+  settings: {
+    get: (key) => ipcRenderer.invoke('settings:get', key),
+    set: (key, value) => ipcRenderer.invoke('settings:set', key, value),
+    setCredentials: (user, pass) => ipcRenderer.invoke('settings:setCredentials', user, pass),
+    getCredentials: () => ipcRenderer.invoke('settings:getCredentials'),
+    clear: () => ipcRenderer.invoke('settings:clear'),
+  },
+};
+
+contextBridge.exposeInMainWorld('api', api);

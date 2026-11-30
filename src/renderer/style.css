@@ -107,3 +107,6 @@ button.danger { color: #c0392b; }
 .sel-title { display: flex; justify-content: space-between; align-items: center; }
 .sel-x { border: 0; background: transparent; font-size: 18px; line-height: 1; padding: 0 6px; cursor: pointer; color: inherit; opacity: .7; }
 .sel-x:hover { opacity: 1; color: #c0392b; }
+
+/* React mounts into #root; it fills the window under the fixed-height body. */
+#root { flex: 1; min-height: 0; display: flex; flex-direction: column; }
