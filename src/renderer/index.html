@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; media-src 'self' blob:; connect-src 'self' ws://127.0.0.1:*" />
+  <title>Desk Camera</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header><h1>Desk Camera</h1><span id="status">starting…</span></header>
+  <main>
+    <section id="panel-ble"><h2>1. Bluetooth</h2><p class="muted">Scan and connect to the camera.</p></section>
+    <section id="panel-wifi"><h2>2. Wi-Fi setup</h2><p class="muted">Send Wi-Fi details to the camera.</p></section>
+    <section id="panel-discovery"><h2>3. Find on network</h2><p class="muted">Discover the camera's IP address.</p></section>
+    <section id="panel-live"><h2>4. Live view</h2><p class="muted">Watch the camera stream.</p></section>
+  </main>
+  <script src="app.js"></script>
+</body>
+</html>
