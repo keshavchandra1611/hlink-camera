@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import { WebSocketServer, type WebSocket } from 'ws';
-import type { ExitInfo, FfmpegHandle, StartOptions } from './ffmpeg';
+import type { Encoder, ExitInfo, FfmpegHandle, StartOptions } from './ffmpeg';
 
 const MAX_PENDING_BYTES = 8 * 1024 * 1024;
 const MAX_BUFFERED_BYTES = 32 * 1024 * 1024;
@@ -8,6 +8,8 @@ const MAX_BUFFERED_BYTES = 32 * 1024 * 1024;
 export interface StreamServerOptions {
   startFfmpeg: (url: string, opts: StartOptions) => FfmpegHandle;
   probeCodec?: (url: string) => Promise<string | null>;
+  /** which H.264 encoder this computer has (only asked when the camera video must be converted) */
+  probeEncoder?: () => Promise<Encoder | null>;
   onExit?: (info: ExitInfo) => void;
   onLive?: () => void;
 }
@@ -17,7 +19,7 @@ export interface StreamServer {
   stop(): void;
 }
 
-export function createStreamServer({ startFfmpeg, probeCodec, onExit, onLive }: StreamServerOptions): StreamServer {
+export function createStreamServer({ startFfmpeg, probeCodec, probeEncoder, onExit, onLive }: StreamServerOptions): StreamServer {
   let wss: WebSocketServer | null = null;
   let ff: FfmpegHandle | null = null;
   let client: WebSocket | null = null;
@@ -38,6 +40,7 @@ export function createStreamServer({ startFfmpeg, probeCodec, onExit, onLive }: 
   async function start(url: string): Promise<{ port: number; token: string }> {
     stop();
     const codec = probeCodec ? await probeCodec(url) : undefined;
+    const encoder = codec !== 'h264' && probeEncoder ? await probeEncoder() : undefined;
     const token = crypto.randomBytes(16).toString('hex');
     const server = new WebSocketServer({
       host: '127.0.0.1',
@@ -70,6 +73,7 @@ export function createStreamServer({ startFfmpeg, probeCodec, onExit, onLive }: 
 
     ff = startFfmpeg(url, {
       codec,
+      encoder,
       onData: (chunk: Buffer) => {
         if (first) { first = false; if (onLive) onLive(); }
         if (client && client.readyState === 1) {

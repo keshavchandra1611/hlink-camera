@@ -36,7 +36,51 @@ export function resolveBinary(name: string): string {
 
 // Only copy when the camera is known to send H.264; HEVC (and unknown) is transcoded
 // because Chromium MSE cannot be relied on to play HEVC.
-export function buildFfmpegArgs(url: string, { codec }: { codec?: string | null } = {}): string[] {
+// H.264 encoders to try, best first. libx264 is the usual one; the others are for computers whose ffmpeg was built without it.
+export const ENCODERS = ['libx264', 'h264_videotoolbox', 'h264_nvenc', 'h264_qsv', 'h264_amf', 'h264_mf', 'libopenh264'] as const;
+export type Encoder = (typeof ENCODERS)[number];
+
+/** Reads the output of `ffmpeg -encoders` and returns the first H.264 encoder from ENCODERS that is listed, or null. */
+export function pickEncoder(listing: string): Encoder | null {
+  const names = new Set(listing.split('\n').map((l) => /^\s*[VAS][\w.]{5}\s+(\S+)/.exec(l)?.[1]).filter(Boolean));
+  return ENCODERS.find((e) => names.has(e)) ?? null;
+}
+
+const GOP = ['-g', '10']; // a keyframe every 0.5 s so the player can start and recover quickly
+
+function encodeArgs(encoder: Encoder): string[] {
+  const scale = ['-vf', 'scale=-2:720'];
+  switch (encoder) {
+    case 'libx264':
+      return ['-c:v', 'libx264', '-preset', 'ultrafast', '-tune', 'zerolatency', ...scale, '-pix_fmt', 'yuv420p', '-profile:v', 'high', '-level', '4.0', ...GOP];
+    case 'h264_videotoolbox':
+      return ['-c:v', encoder, '-realtime', '1', '-b:v', '3M', ...scale, '-pix_fmt', 'yuv420p', ...GOP];
+    case 'h264_amf':
+      return ['-c:v', encoder, '-usage', 'ultralowlatency', '-b:v', '3M', ...scale, '-pix_fmt', 'yuv420p', ...GOP];
+    default: // h264_nvenc, h264_qsv, h264_mf, libopenh264
+      return ['-c:v', encoder, '-b:v', '3M', ...scale, '-pix_fmt', 'yuv420p', ...GOP];
+  }
+}
+
+let encoderCache: Promise<Encoder | null> | null = null;
+/** Asks this computer's ffmpeg which H.264 encoder it has. Asked once, then remembered. */
+export function detectEncoder(): Promise<Encoder | null> {
+  encoderCache ??= new Promise((resolve) => {
+    let out = '';
+    let child: ChildProcess;
+    const done = () => resolve(pickEncoder(out));
+    try {
+      child = childProcess.spawn(resolveBinary('ffmpeg'), ['-hide_banner', '-encoders'], { stdio: ['ignore', 'pipe', 'ignore'] });
+    } catch { return resolve(null); }
+    const timer = setTimeout(() => { try { child.kill('SIGKILL'); } catch { /* ignore */ } done(); }, 10000);
+    child.stdout!.on('data', (d: Buffer) => { out += d; });
+    child.on('error', () => { clearTimeout(timer); resolve(null); });
+    child.on('exit', () => { clearTimeout(timer); done(); });
+  });
+  return encoderCache;
+}
+
+export function buildFfmpegArgs(url: string, { codec, encoder = 'libx264' }: { codec?: string | null; encoder?: Encoder } = {}): string[] {
   const args = [
     '-hide_banner', '-nostdin', '-loglevel', 'error',
     '-rtsp_transport', 'tcp',
@@ -48,11 +92,7 @@ export function buildFfmpegArgs(url: string, { codec }: { codec?: string | null 
   if (codec === 'h264') {
     args.push('-c:v', 'copy');
   } else {
-    args.push(
-      '-c:v', 'libx264', '-preset', 'ultrafast', '-tune', 'zerolatency',
-      '-vf', 'scale=-2:720', '-pix_fmt', 'yuv420p', '-profile:v', 'high', '-level', '4.0',
-      '-g', '10', // a keyframe every 0.5 s so the player can start and recover quickly
-    );
+    args.push(...encodeArgs(encoder));
   }
   // Send a small piece every ~50 ms instead of one per keyframe (that made the video arrive in 1.5 s bursts).
   args.push(
@@ -85,11 +125,13 @@ export interface StartOptions {
   onData?: (chunk: Buffer) => void;
   onExit?: (info: ExitInfo) => void;
   codec?: string | null;
+  /** the H.264 encoder to convert with; null means this computer has none */
+  encoder?: Encoder | null;
 }
 
 export interface FfmpegHandle { stop(): void }
 
-export function startFfmpeg(url: string, { spawn = childProcess.spawn, onData, onExit, codec }: StartOptions = {}): FfmpegHandle {
+export function startFfmpeg(url: string, { spawn = childProcess.spawn, onData, onExit, codec, encoder }: StartOptions = {}): FfmpegHandle {
   let stopped = false;
   let reported = false;
   let exited = false;
@@ -102,8 +144,12 @@ export function startFfmpeg(url: string, { spawn = childProcess.spawn, onData, o
     if (onExit) onExit(info);
   };
 
+  if (codec !== 'h264' && encoder === null) {
+    setImmediate(() => report({ code: null, message: "This computer's ffmpeg has no H.264 encoder, so it cannot convert the camera video. Set the camera's video to H.264 (Video tab), or run npm install in the app folder to get a full ffmpeg." }));
+    return { stop() { stopped = true; } };
+  }
   try {
-    child = spawn(resolveBinary('ffmpeg'), buildFfmpegArgs(url, { codec }), { stdio: ['ignore', 'pipe', 'pipe'] });
+    child = spawn(resolveBinary('ffmpeg'), buildFfmpegArgs(url, { codec, encoder: encoder ?? undefined }), { stdio: ['ignore', 'pipe', 'pipe'] });
   } catch (err) {
     setImmediate(() => report({ code: null, message: `Could not start ffmpeg: ${redact((err as Error).message)}` }));
     return { stop() { stopped = true; } };

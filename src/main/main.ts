@@ -4,7 +4,7 @@ import { createSettings, type SettingsStore } from './settings';
 import { discoverCameras } from './discovery';
 import { createStreamController } from './stream/controller';
 import { createStreamServer } from './stream/server';
-import { startFfmpeg } from './stream/ffmpeg';
+import { detectEncoder, startFfmpeg } from './stream/ffmpeg';
 import { probeCodec, probePath } from './stream/rtsp';
 import { createBleChooser } from './ble-chooser';
 import { findCamera, searchRound } from './discovery/hds';
@@ -95,7 +95,7 @@ function registerSettingsIpc(): void {
   });
 
   streamController = createStreamController({
-    makeServer: (hooks) => createStreamServer({ startFfmpeg, probeCodec, ...hooks }),
+    makeServer: (hooks) => createStreamServer({ startFfmpeg, probeCodec, probeEncoder: detectEncoder, ...hooks }),
     send: (event) => {
       if (mainWin && !mainWin.isDestroyed()) mainWin.webContents.send('stream:status', event);
     },

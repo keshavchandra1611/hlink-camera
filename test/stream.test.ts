@@ -269,3 +269,42 @@ test('controller: rejects a non-IPv4 ip', async () => {
   await c.start({ ip: 'x -i /etc/passwd' });
   assert.match(events.at(-1).state, /^error/);
 });
+
+import { pickEncoder, detectEncoder } from '../src/main/stream/ffmpeg';
+
+const LISTING = (names: string[]) => ` Encoders:\n V..... = Video\n ------\n${names.map((n) => ` V....D ${n.padEnd(20)} some description (codec h264)`).join('\n')}\n A....D aac                  AAC\n`;
+
+test('pickEncoder prefers libx264 and otherwise takes what this ffmpeg has', () => {
+  assert.strictEqual(pickEncoder(LISTING(['h264_mf', 'libx264'])), 'libx264');
+  assert.strictEqual(pickEncoder(LISTING(['mpeg4', 'h264_mf'])), 'h264_mf');
+  assert.strictEqual(pickEncoder(LISTING(['h264_videotoolbox', 'h264_mf'])), 'h264_videotoolbox');
+  assert.strictEqual(pickEncoder(LISTING(['mpeg4', 'libx265'])), null);
+  assert.strictEqual(pickEncoder(''), null);
+});
+
+test('buildFfmpegArgs uses the chosen encoder and keeps the same output settings', () => {
+  const a = buildFfmpegArgs('rtsp://x/11', { codec: 'hevc', encoder: 'h264_mf' });
+  assert.strictEqual(a[a.indexOf('-c:v') + 1], 'h264_mf');
+  assert.ok(!a.includes('libx264') && !a.includes('-tune'), 'x264-only options are not sent to another encoder');
+  assert.strictEqual(a[a.indexOf('-g') + 1], '10');
+  assert.strictEqual(a.at(-1), 'pipe:1');
+  const copy = buildFfmpegArgs('rtsp://x/11', { codec: 'h264', encoder: 'h264_mf' });
+  assert.strictEqual(copy[copy.indexOf('-c:v') + 1], 'copy');
+});
+
+test('startFfmpeg says so plainly when conversion is needed but no encoder exists', async () => {
+  const exits: { message: string }[] = [];
+  let spawned = false;
+  startFfmpeg('rtsp://x/11', { codec: 'hevc', encoder: null, spawn: (() => { spawned = true; throw new Error('no'); }) as any, onExit: (i) => exits.push(i) });
+  await new Promise((r) => setTimeout(r, 20));
+  assert.strictEqual(spawned, false);
+  assert.match(exits[0].message, /no H\.264 encoder/);
+  exits.length = 0;
+  startFfmpeg('rtsp://x/11', { codec: 'h264', encoder: null, spawn: (() => { spawned = true; throw new Error('x'); }) as any, onExit: () => {} });
+  assert.strictEqual(spawned, true, 'copying needs no encoder');
+});
+
+test('detectEncoder finds an encoder on this computer', async () => {
+  const e = await detectEncoder();
+  assert.ok(e === null || typeof e === 'string');
+});
