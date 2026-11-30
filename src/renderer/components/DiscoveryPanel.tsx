@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { DiscoveredCamera } from '../../shared/types';
 import { useCamera } from '../CameraContext';
+import { isIdentifiedCamera } from '../lib/cameras';
 
 type Tab = 'cams' | 'other';
 
@@ -39,8 +40,7 @@ function SelectedBox() {
 }
 
 export function DiscoveryPanel() {
-  const { selected, select } = useCamera();
-  const [found, setFound] = useState<DiscoveredCamera[]>([]);
+  const { selected, select, found, setFound } = useCamera();
   const [tab, setTab] = useState<Tab>('cams');
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState('');
@@ -64,9 +64,8 @@ export function DiscoveryPanel() {
   }
 
   // Identified cameras (answered with an ID) and other devices (only a video port) in two tabs.
-  const isCam = (c: DiscoveredCamera) => Boolean(c.uid) || c.sources.includes('hds');
-  const cams = found.filter(isCam);
-  const others = found.filter((c) => !isCam(c));
+  const cams = found.filter(isIdentifiedCamera);
+  const others = found.filter((c) => !isIdentifiedCamera(c));
   // Stay on the current tab, unless it is empty and the other one has results.
   const active: Tab = (tab === 'cams' ? cams.length : others.length) ? tab : (cams.length || !others.length ? 'cams' : 'other');
   const shown = active === 'cams' ? cams : others;

@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import type { SavedCamera } from '../shared/types';
+import type { DiscoveredCamera, SavedCamera } from '../shared/types';
 
 export interface CameraStatus { ok: boolean; text: string }
 
@@ -10,6 +10,9 @@ interface CameraApi {
   status: CameraStatus | null;
   select(cam: { uid?: string; ip: string; name?: string }): Promise<void>;
   unselect(): Promise<void>;
+  /** Everything the last Discover found on the network (kept for the session, shared by the panels). */
+  found: DiscoveredCamera[];
+  setFound(list: DiscoveredCamera[]): void;
 }
 
 const Ctx = createContext<CameraApi | null>(null);
@@ -23,6 +26,7 @@ export function useCamera(): CameraApi {
 export function CameraProvider({ children }: { children: ReactNode }) {
   const [selected, setSelected] = useState<SavedCamera | null>(null);
   const [status, setStatus] = useState<CameraStatus | null>(null);
+  const [found, setFound] = useState<DiscoveredCamera[]>([]);
 
   const select = useCallback(async (cam: { uid?: string; ip: string; name?: string }) => {
     const next: SavedCamera = { uid: cam.uid || '', ip: cam.ip, name: cam.name || '' };
@@ -66,6 +70,6 @@ export function CameraProvider({ children }: { children: ReactNode }) {
     })().catch(() => {});
   }, [select]);
 
-  const value = useMemo(() => ({ selected, status, select, unselect }), [selected, status, select, unselect]);
+  const value = useMemo(() => ({ selected, status, select, unselect, found, setFound }), [selected, status, select, unselect, found]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

@@ -73,6 +73,64 @@ export interface SetVideoRequest {
   profile?: number;
 }
 
+export type Infrared = 'auto' | 'open' | 'close';
+
+export type Range = readonly [number, number];
+
+/** Picture controls. Value ranges differ per camera model, see ImageRanges. */
+export interface ImageSettings {
+  brightness: number;
+  contrast: number;
+  saturation: number;
+  sharpness: number;
+  hue: number;
+  flip: boolean;
+  mirror: boolean;
+  wdr: boolean;
+  /** kept as read from the camera and sent back unchanged */
+  wdrvalue: number;
+  /** 0 = black and white (night) profile, 1 = colour profile; sent back unchanged */
+  imageType: number;
+  /** night vision light: auto, always on, or off */
+  infrared: Infrared;
+}
+
+export interface ImageRanges {
+  brightness: Range;
+  contrast: Range;
+  saturation: Range;
+  sharpness: Range;
+  hue: Range;
+}
+
+/** Human / car detection: the camera draws a box around what it recognises. */
+export interface DetectionSettings {
+  enabled: boolean;
+  type: 'human' | 'car';
+  showBox: boolean;
+  /** 1..100 */
+  sensitivity: number;
+}
+
+export interface GetImageValue {
+  ip: string;
+  model: string;
+  image: ImageSettings;
+  ranges: ImageRanges;
+}
+
+export interface GetDetectionValue {
+  ip: string;
+  detection: DetectionSettings;
+}
+
+export interface SnapshotValue {
+  ip: string;
+  /** when the picture was received (milliseconds since 1970) */
+  capturedAt: number;
+  jpeg: Uint8Array;
+}
+
 export type Result<T> = { ok: true; value: T } | { ok: false; error: string };
 
 export interface GetVideoValue {
@@ -102,6 +160,11 @@ export interface Api {
   camera: {
     getVideo(ip?: string): Promise<Result<GetVideoValue>>;
     setVideo(payload: SetVideoRequest): Promise<Result<{ replies: string[] }>>;
+    snapshot(ip?: string): Promise<Result<SnapshotValue>>;
+    getImage(ip?: string): Promise<Result<GetImageValue>>;
+    setImage(image: ImageSettings, ip?: string): Promise<Result<{ replies: string[] }>>;
+    getDetection(ip?: string): Promise<Result<GetDetectionValue>>;
+    setDetection(detection: DetectionSettings, ip?: string): Promise<Result<{ replies: string[] }>>;
   };
   hds: {
     find(uid: string, totalMs?: number): Promise<HdsFindResult>;

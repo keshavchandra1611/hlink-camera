@@ -110,3 +110,38 @@ button.danger { color: #c0392b; }
 
 /* React mounts into #root; it fills the window under the fixed-height body. */
 #root { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+
+/* Full screen video: fill the screen, keep the picture's shape. */
+#live-video:fullscreen { width: 100vw; height: 100vh; object-fit: contain; background: #000; border-radius: 0; }
+
+/* Camera settings tabs: each tab body scrolls inside the fixed-height panel. */
+.tab-body { flex: 1 1 0; min-height: 0; overflow-y: auto; padding-right: 4px; display: flex; flex-direction: column; }
+.tab-form { display: flex; flex-direction: column; gap: 6px; }
+.tab-form h3 { margin: 10px 0 2px; font-size: 13px; }
+.slider, .toggle { display: flex; flex-direction: column; gap: 2px; font-size: 12px; }
+.slider-head { display: flex; justify-content: space-between; }
+.slider input[type="range"] { width: 100%; }
+.cs-login { margin: 6px 0; }
+#cs-form { flex: 0 0 auto; overflow: visible; }
+
+/* Live panel tabs: each tab fills the panel; the picture or video takes the leftover height. */
+.live-tab { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
+.live-body { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
+#snap-canvas { flex: 1 1 0; min-height: 0; width: 100%; object-fit: contain; background: #000; border-radius: 6px; }
+#snap-canvas:fullscreen { width: 100vw; height: 100vh; object-fit: contain; background: #000; border-radius: 0; }
+
+/* Grid of all cameras: tiles scroll inside the panel. */
+.tiles { flex: 1 1 0; min-height: 0; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px; align-content: start; margin: 6px 0; padding-right: 4px; }
+.tile { margin: 0; font-size: 11px; cursor: pointer; }
+.tile-frame { position: relative; aspect-ratio: 16 / 9; background: #000; border-radius: 6px; overflow: hidden; display: flex; align-items: center; justify-content: center; }
+.tile-frame canvas { width: 100%; height: 100%; object-fit: contain; }
+.tile-wait { position: absolute; }
+.tile figcaption { padding: 2px 2px 0; overflow-wrap: anywhere; }
+.tile-ip { font-weight: 600; }
+.modal { position: fixed; inset: 0; z-index: 50; background: rgba(0, 0, 0, .88); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; cursor: zoom-out; color: #fff; }
+.modal canvas { max-width: 96vw; max-height: 88vh; object-fit: contain; }
+.modal-bar { display: flex; gap: 16px; font-size: 13px; }
+
+/* Grid full screen: bigger tiles on the normal page colours. */
+.live-body:fullscreen { background: Canvas; color: CanvasText; padding: 14px; }
+.live-body:fullscreen .tiles { grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }

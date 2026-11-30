@@ -9,7 +9,7 @@ import { probeCodec, probePath } from './stream/rtsp';
 import { createBleChooser } from './ble-chooser';
 import { findCamera, searchRound } from './discovery/hds';
 import { createCameraApi, PROFILES } from './camera/api';
-import type { Result, SetVideoRequest, ThemeMode } from '../shared/types';
+import type { DetectionSettings, ImageSettings, Result, SetVideoRequest, ThemeMode } from '../shared/types';
 
 let mainWin: BrowserWindow | null = null;
 let streamController: ReturnType<typeof createStreamController> | null = null;
@@ -148,6 +148,31 @@ function registerSettingsIpc(): void {
       replies.push(await cameraApi.setCodec(target, { videomode: current.videomode, vinorm: current.vinorm, profile }, creds));
     }
     return { replies };
+  }));
+
+  // One still picture, fetched on request (the app asks the camera; the camera never pushes).
+  ipcMain.handle('camera:snapshot', (_e, { ip }: { ip?: string } = {}) => wrap(async () => {
+    const target = await camIp(ip);
+    const jpeg = await cameraApi.snapshot(target, camCreds());
+    return { ip: target, capturedAt: Date.now(), jpeg };
+  }));
+
+  // Picture controls (flip, mirror, brightness...) and human detection. Writes only on an explicit Apply click.
+  ipcMain.handle('camera:getImage', (_e, { ip }: { ip?: string } = {}) => wrap(async () => {
+    const target = await camIp(ip);
+    return { ip: target, ...(await cameraApi.getImage(target, camCreds())) };
+  }));
+  ipcMain.handle('camera:setImage', (_e, { image, ip }: { image: ImageSettings; ip?: string }) => wrap(async () => {
+    const target = await camIp(ip);
+    return { replies: await cameraApi.setImage(target, image, camCreds()) };
+  }));
+  ipcMain.handle('camera:getDetection', (_e, { ip }: { ip?: string } = {}) => wrap(async () => {
+    const target = await camIp(ip);
+    return { ip: target, detection: await cameraApi.getDetection(target, camCreds()) };
+  }));
+  ipcMain.handle('camera:setDetection', (_e, { detection, ip }: { detection: DetectionSettings; ip?: string }) => wrap(async () => {
+    const target = await camIp(ip);
+    return { replies: [await cameraApi.setDetection(target, detection, camCreds())] };
   }));
 }
 

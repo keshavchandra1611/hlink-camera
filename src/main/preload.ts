@@ -15,6 +15,11 @@ const api: Api = {
   camera: {
     getVideo: (ip) => ipcRenderer.invoke('camera:getVideo', { ip }),
     setVideo: (payload) => ipcRenderer.invoke('camera:setVideo', payload),
+    snapshot: (ip) => ipcRenderer.invoke('camera:snapshot', { ip }),
+    getImage: (ip) => ipcRenderer.invoke('camera:getImage', { ip }),
+    setImage: (image, ip) => ipcRenderer.invoke('camera:setImage', { image, ip }),
+    getDetection: (ip) => ipcRenderer.invoke('camera:getDetection', { ip }),
+    setDetection: (detection, ip) => ipcRenderer.invoke('camera:setDetection', { detection, ip }),
   },
   hds: {
     find: (uid, totalMs) => ipcRenderer.invoke('hds:find', { uid, totalMs }),
