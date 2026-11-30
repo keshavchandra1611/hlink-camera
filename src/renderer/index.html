@@ -7,11 +7,16 @@
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-  <header><h1>Desk Camera</h1><span id="status">starting…</span></header>
+  <header><h1>Desk Camera</h1><span id="status">starting…</span><div id="theme-toggle" class="seg" role="group" aria-label="Theme">
+      <button type="button" data-theme="system" title="Follow the system setting">System</button>
+      <button type="button" data-theme="light">Light</button>
+      <button type="button" data-theme="dark">Dark</button>
+    </div><button id="clear-memory" class="danger" title="Forget the saved camera, its address and the saved login">Clear saved data</button></header>
   <main>
     <section id="panel-ble">
       <h2>1. Bluetooth</h2>
       <p class="muted">Scan and connect to the camera.</p>
+      <div id="ble-found" class="found" hidden></div>
       <div class="row"><button id="ble-scan">Scan</button><button id="ble-cancel" hidden>Cancel</button></div>
       <label class="muted"><input type="checkbox" id="ble-show-unnamed"> Show unnamed devices</label>
       <ul id="ble-devices" class="list"></ul>
@@ -38,9 +43,15 @@
     </section>
     <section id="panel-discovery">
       <h2>3. Find on network</h2>
-      <p class="muted">Discover the camera's IP address.</p>
-      <div class="row"><button id="disc-run">Discover</button><span id="disc-selected" class="muted"></span></div>
-      <ul id="disc-list" class="list"></ul>
+      <p class="muted">Your selected camera is kept on top. Click a camera below to select it.</p>
+      <div id="disc-selected" class="found" hidden></div>
+      <div class="row"><button id="disc-run">Discover</button></div>
+      <div id="disc-tabs" class="tabs" hidden>
+        <button type="button" class="tab active" data-tab="cams" id="disc-tab-cams">Cameras (0)</button>
+        <button type="button" class="tab" data-tab="other" id="disc-tab-other" title="Devices with a video port open that did not identify themselves as a camera">Other (0)</button>
+      </div>
+      <ul id="disc-cams" class="list" hidden></ul>
+      <ul id="disc-list" class="list" hidden></ul>
       <p id="disc-status" class="muted" role="status"></p>
     </section>
     <section id="panel-live">

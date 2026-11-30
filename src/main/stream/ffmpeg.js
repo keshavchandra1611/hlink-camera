@@ -33,10 +33,14 @@ function buildFfmpegArgs(url, { codec } = {}) {
     args.push(
       '-c:v', 'libx264', '-preset', 'ultrafast', '-tune', 'zerolatency',
       '-vf', 'scale=-2:720', '-pix_fmt', 'yuv420p', '-profile:v', 'high', '-level', '4.0',
-      '-g', '30',
+      '-g', '10', // a keyframe every 0.5 s so the player can start and recover quickly
     );
   }
-  args.push('-an', '-f', 'mp4', '-movflags', 'frag_keyframe+empty_moov+default_base_moof', 'pipe:1');
+  // Send a small piece every ~50 ms instead of one per keyframe (that made the video arrive in 1.5 s bursts).
+  args.push(
+    '-an', '-flush_packets', '1', '-muxdelay', '0', '-muxpreload', '0', '-frag_duration', '50000',
+    '-f', 'mp4', '-movflags', 'frag_keyframe+empty_moov+default_base_moof', 'pipe:1',
+  );
   return args;
 }
 

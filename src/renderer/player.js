@@ -71,6 +71,16 @@
       }
     }
 
+    // Stay close to live without visible jumps: speed up a little when behind, jump only if far behind.
+    function keepLive() {
+      if (!sb || !sb.buffered.length) return;
+      const end = sb.buffered.end(sb.buffered.length - 1);
+      const lag = end - video.currentTime;
+      if (lag > 2) { video.currentTime = end - 0.2; video.playbackRate = 1; }
+      else if (lag > 0.6) video.playbackRate = 1.15;
+      else if (lag < 0.25) video.playbackRate = 1;
+    }
+
     function openBuffer(first) {
       const detected = codecFromInit(first);
       if (detected === 'hevc') { fail('camera sent HEVC, which this player cannot decode'); return false; }
@@ -79,11 +89,7 @@
       sb = mediaSource.addSourceBuffer(type);
       sb.addEventListener('updateend', () => {
         trim(false);
-        // stay near the live edge
-        if (sb.buffered.length) {
-          const end = sb.buffered.end(sb.buffered.length - 1);
-          if (end - video.currentTime > 1.5) video.currentTime = end - 0.3;
-        }
+        keepLive();
         pump();
       });
       sb.addEventListener('error', () => fail('video decode error'));

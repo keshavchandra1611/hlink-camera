@@ -44,3 +44,10 @@ test('choose with unknown id is ignored', () => {
   assert.deepStrictEqual(calls, []);
   assert.strictEqual(c.list().length, 1);
 });
+
+test('a later advertisement without a name does not erase a known name', () => {
+  const c = createBleChooser();
+  c.onSelect({ preventDefault() {} }, [{ deviceId: 'a', deviceName: 'HLINK' }], () => {});
+  c.onSelect({ preventDefault() {} }, [{ deviceId: 'a', deviceName: '' }], () => {});
+  assert.strictEqual(c.list()[0].deviceName, 'HLINK');
+});

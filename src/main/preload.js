@@ -7,6 +7,10 @@ contextBridge.exposeInMainWorld('api', {
     choose: (deviceId) => ipcRenderer.invoke('ble:choose', deviceId),
     cancel: () => ipcRenderer.invoke('ble:cancel'),
   },
+  theme: {
+    get: () => ipcRenderer.invoke('theme:get'),
+    set: (mode) => ipcRenderer.invoke('theme:set', mode),
+  },
   camera: {
     getVideo: (ip) => ipcRenderer.invoke('camera:getVideo', { ip }),
     setVideo: (payload) => ipcRenderer.invoke('camera:setVideo', payload),
@@ -29,5 +33,6 @@ contextBridge.exposeInMainWorld('api', {
     set: (key, value) => ipcRenderer.invoke('settings:set', key, value),
     setCredentials: (user, pass) => ipcRenderer.invoke('settings:setCredentials', user, pass),
     getCredentials: () => ipcRenderer.invoke('settings:getCredentials'),
+    clear: () => ipcRenderer.invoke('settings:clear'),
   },
 });

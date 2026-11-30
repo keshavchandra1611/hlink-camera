@@ -43,3 +43,15 @@ test('corrupt settings file is treated as empty', () => {
   fs.writeFileSync(path.join(dir, 'settings.json'), '{not json');
   assert.strictEqual(createSettings({ dir, safeStorage: fakeSafeStorage }).get('x'), undefined);
 });
+
+test('clear forgets values and credentials, and is safe to call twice', () => {
+  const dir = tmp();
+  const s = createSettings({ dir, safeStorage: fakeSafeStorage });
+  s.set('lastCameraIp', '10.0.0.5');
+  s.setCredentials('admin', 'pw');
+  s.clear();
+  assert.strictEqual(s.get('lastCameraIp'), undefined);
+  assert.strictEqual(s.getCredentials(), null);
+  assert.ok(!fs.existsSync(path.join(dir, 'settings.json')));
+  assert.doesNotThrow(() => s.clear());
+});

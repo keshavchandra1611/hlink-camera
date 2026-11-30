@@ -40,6 +40,11 @@ function createSettings({ dir, safeStorage }) {
       data[CRED_KEY] = blob;
       write(data);
     },
+    // Forget everything: saved camera, IP, stream path and the encrypted login.
+    clear() {
+      try { fs.rmSync(file, { force: true }); } catch { /* nothing to remove */ }
+      try { fs.rmSync(`${file}.tmp`, { force: true }); } catch { /* nothing to remove */ }
+    },
     getCredentials() {
       const blob = read()[CRED_KEY];
       if (!blob) return null;

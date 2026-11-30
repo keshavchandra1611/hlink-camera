@@ -13,7 +13,7 @@ async function defaultSweep(subnets) {
 
 async function defaultHds() {
   const devices = await searchRound({ durationMs: 3000 });
-  return devices.map((d) => ({ ip: d.ip, name: d.name ? `${d.name} ${d.uid}` : d.uid })).filter((d) => d.ip);
+  return devices.map((d) => ({ ip: d.ip, name: d.name, uid: d.uid })).filter((d) => d.ip);
 }
 
 async function discoverCameras(opts = {}) {
@@ -50,6 +50,7 @@ async function discoverCameras(opts = {}) {
       }
       if (!cam.sources.includes(source)) cam.sources.push(source);
       if (item.name && !cam.name) cam.name = item.name;
+      if (item.uid && !cam.uid) cam.uid = item.uid;
     }
   });
   const cameras = [...byIp.values()].sort((a, b) => a.ip.localeCompare(b.ip, undefined, { numeric: true }));

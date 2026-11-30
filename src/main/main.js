@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, safeStorage } = require('electron');
+const { app, BrowserWindow, ipcMain, safeStorage, nativeTheme } = require('electron');
 const { createSettings } = require('./settings');
 const { discoverCameras } = require('./discovery');
 const { createStreamController } = require('./stream/controller');
@@ -15,8 +15,10 @@ let streamController = null;
 
 function createWindow() {
   const win = new BrowserWindow({
-    width: 1100,
-    height: 720,
+    width: 1280,
+    height: 800,
+    minWidth: 960,
+    minHeight: 640,
     title: 'Desk Camera',
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
@@ -71,6 +73,25 @@ function registerSettingsIpc() {
   ipcMain.handle('settings:set', (_e, key, value) => settings.set(key, value));
   ipcMain.handle('settings:setCredentials', (_e, user, pass) => settings.setCredentials(user, pass));
   ipcMain.handle('settings:getCredentials', () => settings.getCredentials());
+  ipcMain.handle('settings:clear', () => {
+    if (streamController) streamController.stop();
+    hdsRun += 1; // cancel any running camera search
+    const theme = settings.get('theme');
+    settings.clear();
+    if (theme) settings.set('theme', theme); // the look of the app is not camera data, keep it
+  });
+
+  // Theme: 'system' | 'light' | 'dark'. nativeTheme drives prefers-color-scheme in the window.
+  const THEMES = ['system', 'light', 'dark'];
+  const savedTheme = settings.get('theme');
+  nativeTheme.themeSource = THEMES.includes(savedTheme) ? savedTheme : 'system';
+  ipcMain.handle('theme:get', () => nativeTheme.themeSource);
+  ipcMain.handle('theme:set', (_e, mode) => {
+    if (!THEMES.includes(mode)) throw new Error('theme must be system, light or dark');
+    nativeTheme.themeSource = mode;
+    settings.set('theme', mode);
+    return mode;
+  });
 
   streamController = createStreamController({
     makeServer: (hooks) => createStreamServer({ startFfmpeg, probeCodec, ...hooks }),

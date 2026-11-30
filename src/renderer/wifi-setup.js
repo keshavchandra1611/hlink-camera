@@ -189,6 +189,7 @@
         el.result.textContent = `Camera found: ${found.ip} (${found.uid})`;
         say('Done. The camera is on the Wi-Fi.');
         await window.api.settings.set('lastCameraIp', found.ip);
+        await window.api.settings.set('lastCamera', { uid: found.uid, ip: found.ip, name: found.name || '' });
         document.dispatchEvent(new CustomEvent('camera-selected', { detail: { ip: found.ip } }));
       } else {
         progress(2, cancelled ? 'Cancelled.' : 'The camera took the details but has not answered on the network yet. Check the password was right, then search again from the "Find on network" panel.');

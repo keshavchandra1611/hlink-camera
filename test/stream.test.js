@@ -65,6 +65,15 @@ test('buildFfmpegArgs transcodes hevc to h264 instead of copying', () => {
   assert.strictEqual(args[args.length - 1], 'pipe:1');
 });
 
+test('buildFfmpegArgs sends small pieces often so video is not bursty', () => {
+  for (const codec of ['h264', 'hevc']) {
+    const args = buildFfmpegArgs('rtsp://x/11', { codec });
+    assert.strictEqual(args[args.indexOf('-frag_duration') + 1], '50000');
+    assert.strictEqual(args[args.indexOf('-flush_packets') + 1], '1');
+  }
+  assert.strictEqual(buildFfmpegArgs('rtsp://x/11', { codec: 'hevc' })[buildFfmpegArgs('rtsp://x/11', { codec: 'hevc' }).indexOf('-g') + 1], '10');
+});
+
 test('buildFfmpegArgs transcodes when codec is unknown', () => {
   assert.strictEqual(buildFfmpegArgs('rtsp://x/11', {}).includes('copy'), false);
 });
