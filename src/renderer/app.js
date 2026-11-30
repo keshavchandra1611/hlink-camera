@@ -18,12 +18,24 @@
   const copyBtn = $('ble-copy');
   let pollTimer = null;
 
+  const CAMERA_NAME = /hlink|ssau|480318/i;
+  const showUnnamed = $('ble-show-unnamed');
+  let lastDevices = [];
+
   function renderDevices(devices) {
+    lastDevices = devices;
     listEl.textContent = '';
-    for (const d of devices) {
+    const isCam = (d) => CAMERA_NAME.test(d.deviceName || '');
+    const named = (d) => !!d.deviceName;
+    const shown = devices
+      .filter((d) => showUnnamed.checked || named(d))
+      .sort((a, b) => Number(isCam(b)) - Number(isCam(a)));
+    statusEl.textContent = `${shown.length} shown of ${devices.length} found`;
+    for (const d of shown) {
       const li = document.createElement('li');
+      if (isCam(d)) li.className = 'camera-match';
       const label = document.createElement('span');
-      label.textContent = `${d.deviceName || '(unnamed)'} · ${d.deviceId.slice(0, 8)}`;
+      label.textContent = `${isCam(d) ? '★ ' : ''}${d.deviceName || '(unnamed)'} · ${d.deviceId.slice(0, 8)}`;
       const btn = document.createElement('button');
       btn.textContent = 'Connect';
       btn.addEventListener('click', () => {
@@ -34,6 +46,7 @@
       listEl.append(li);
     }
   }
+  showUnnamed.addEventListener('change', () => renderDevices(lastDevices));
 
   function stopPolling() {
     clearInterval(pollTimer);
@@ -138,4 +151,97 @@
   });
 
   window.api.settings.get('lastCameraIp').then(showSelected).catch(() => {});
+})();
+
+// --- Live view panel ---
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const startBtn = $('live-start');
+  const stopBtn = $('live-stop');
+  const cameraEl = $('live-camera');
+  const authForm = $('live-auth');
+  const statusEl = $('live-status');
+  const video = $('live-video');
+  let ip = null;
+
+  function setStatus(text, isError) {
+    statusEl.textContent = text;
+    statusEl.classList.toggle('error', Boolean(isError));
+  }
+
+  function showCamera(value) {
+    ip = value || null;
+    cameraEl.textContent = ip ? `Camera: ${ip}` : 'No camera selected';
+  }
+
+  async function start() {
+    if (!ip) { setStatus('Select a camera in the discovery panel first.', true); return; }
+    startBtn.disabled = true;
+    stopBtn.disabled = false;
+    authForm.hidden = true;
+    setStatus('connecting');
+    try {
+      await window.api.stream.start(ip);
+    } catch (err) {
+      setStatus(`error: ${err.message}`, true);
+      startBtn.disabled = false;
+      stopBtn.disabled = true;
+    }
+  }
+
+  function stop() {
+    window.Player.stop();
+    window.api.stream.stop().catch(() => {});
+    startBtn.disabled = false;
+    stopBtn.disabled = true;
+    authForm.hidden = true;
+    setStatus('');
+  }
+
+  window.api.stream.onStatus((ev) => {
+    if (ev.port) {
+      window.Player.play({ video, port: ev.port, token: ev.token, onStatus: (s) => setStatus(s, s.startsWith('error')) });
+      return;
+    }
+    switch (ev.state) {
+      case 'auth-required':
+        window.Player.stop();
+        authForm.hidden = false;
+        startBtn.disabled = false;
+        stopBtn.disabled = true;
+        setStatus('This camera needs a username and password.', true);
+        break;
+      case 'reconnecting':
+        setStatus('reconnecting');
+        break;
+      case 'error':
+        window.Player.stop();
+        startBtn.disabled = false;
+        stopBtn.disabled = true;
+        setStatus(`error: ${ev.message || 'unknown'}`, true);
+        break;
+      case 'live':
+        break; // the player reports live once video data actually arrives
+      default:
+        setStatus(ev.message || ev.state);
+    }
+  });
+
+  authForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const user = $('live-user');
+    const pass = $('live-pass');
+    try {
+      await window.api.settings.setCredentials(user.value, pass.value);
+      pass.value = '';
+      await start();
+    } catch (err) {
+      setStatus(`error: ${err.message}`, true);
+    }
+  });
+
+  startBtn.addEventListener('click', start);
+  stopBtn.addEventListener('click', stop);
+  document.addEventListener('camera-selected', (e) => showCamera(e.detail.ip));
+  window.api.settings.get('lastCameraIp').then(showCamera).catch(() => showCamera(null));
 })();

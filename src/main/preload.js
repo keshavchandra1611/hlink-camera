@@ -7,8 +7,22 @@ contextBridge.exposeInMainWorld('api', {
     choose: (deviceId) => ipcRenderer.invoke('ble:choose', deviceId),
     cancel: () => ipcRenderer.invoke('ble:cancel'),
   },
+  camera: {
+    getVideo: (ip) => ipcRenderer.invoke('camera:getVideo', { ip }),
+    setVideo: (payload) => ipcRenderer.invoke('camera:setVideo', payload),
+  },
+  hds: {
+    find: (uid, totalMs) => ipcRenderer.invoke('hds:find', { uid, totalMs }),
+    cancel: () => ipcRenderer.invoke('hds:cancel'),
+    onRound: (cb) => ipcRenderer.on('hds:round', (_e, info) => cb(info)),
+  },
   discovery: {
     run: () => ipcRenderer.invoke('discovery:run'),
+  },
+  stream: {
+    start: (ip) => ipcRenderer.invoke('stream:start', { ip }),
+    stop: () => ipcRenderer.invoke('stream:stop'),
+    onStatus: (cb) => ipcRenderer.on('stream:status', (_e, status) => cb(status)),
   },
   settings: {
     get: (key) => ipcRenderer.invoke('settings:get', key),

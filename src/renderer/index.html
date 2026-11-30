@@ -13,12 +13,29 @@
       <h2>1. Bluetooth</h2>
       <p class="muted">Scan and connect to the camera.</p>
       <div class="row"><button id="ble-scan">Scan</button><button id="ble-cancel" hidden>Cancel</button></div>
+      <label class="muted"><input type="checkbox" id="ble-show-unnamed"> Show unnamed devices</label>
       <ul id="ble-devices" class="list"></ul>
       <p id="ble-status" class="muted" role="status"></p>
       <pre id="ble-dump" class="dump" hidden></pre>
       <button id="ble-copy" hidden>Copy</button>
     </section>
-    <section id="panel-wifi"><h2>2. Wi-Fi setup</h2><p class="muted">Send Wi-Fi details to the camera.</p></section>
+    <section id="panel-wifi">
+      <h2>2. Wi-Fi setup</h2>
+      <p class="muted">Camera must be powered and in setup mode (advertising as HLINK).</p>
+      <div class="row"><button id="wf-find">Find camera (Bluetooth)</button><button id="wf-cancel" hidden>Cancel</button></div>
+      <ul id="wf-devices" class="list"></ul>
+      <div id="wf-step2" hidden>
+        <p id="wf-uid" class="muted"></p>
+        <div class="row"><button id="wf-scan">Scan Wi-Fi networks</button></div>
+        <div class="row"><select id="wf-networks"></select></div>
+        <div class="row"><input id="wf-ssid" placeholder="Wi-Fi name (2.4 GHz)" autocomplete="off" /></div>
+        <div class="row"><input id="wf-pass" type="password" placeholder="Wi-Fi password" autocomplete="off" /></div>
+        <div class="row"><button id="wf-send">Send to camera</button></div>
+        <ul id="wf-progress" class="list"></ul>
+        <p id="wf-result"></p>
+      </div>
+      <p id="wf-status" class="muted" role="status"></p>
+    </section>
     <section id="panel-discovery">
       <h2>3. Find on network</h2>
       <p class="muted">Discover the camera's IP address.</p>
@@ -26,9 +43,57 @@
       <ul id="disc-list" class="list"></ul>
       <p id="disc-status" class="muted" role="status"></p>
     </section>
-    <section id="panel-live"><h2>4. Live view</h2><p class="muted">Watch the camera stream.</p></section>
+    <section id="panel-live">
+      <h2>4. Live view</h2>
+      <p class="muted">Watch the camera stream.</p>
+      <div class="row"><button id="live-start">Start</button><button id="live-stop" disabled>Stop</button><span id="live-camera" class="muted"></span></div>
+      <form id="live-auth" class="row" hidden>
+        <input id="live-user" placeholder="Username" autocomplete="off" />
+        <input id="live-pass" type="password" placeholder="Password" autocomplete="off" />
+        <button type="submit">Save and retry</button>
+      </form>
+      <video id="live-video" muted autoplay playsinline></video>
+      <p id="live-status" class="muted" role="status"></p>
+    </section>
+    <section id="panel-settings">
+      <h2>5. Camera settings</h2>
+      <p class="muted">Video settings, read from and written to the camera. Nothing is changed until you click Apply.</p>
+      <div class="row"><button id="cs-load">Load from camera</button><span id="cs-camera" class="muted"></span></div>
+      <div id="cs-form" hidden>
+        <div class="grid2"><label>Codec<select id="cs-profile"></select><small class="hint">How video is compressed. H.264 plays in more apps and in this window directly; H.265 uses less data but the app has to convert it.</small></label></div>
+        <h3>Main stream</h3>
+        <div class="grid2">
+          <label>Bit rate (kbps)<select id="cs-bps1"></select><small class="hint">Data per second. Higher = sharper handwriting but more Wi-Fi. Main: 3000+ for notebooks.</small></label>
+          <label>Frame rate (fps)<select id="cs-fps1"></select><small class="hint">Frames per second. 20 is smooth; lower saves Wi-Fi. A still notebook is fine at 10.</small></label>
+          <label>Key frame interval<select id="cs-gop1"></select><small class="hint">Frames between full pictures. Smaller = video starts faster when you join (20 ≈ 1 s). 160 ≈ 8 s wait.</small></label>
+          <label>Image quality (1 = best)<select id="cs-grade1"></select><small class="hint">Picture detail. 1 is the best quality and uses the most data.</small></label>
+          <label>Bit rate control<select id="cs-brmode1"><option value="1">VBR</option><option value="0">CBR</option></select><small class="hint">VBR: bit rate adapts to the scene (best quality). CBR: fixed rate (steady Wi-Fi use).</small></label>
+          <span id="cs-res1" class="muted"></span>
+        </div>
+        <h3>Sub stream (grid view)</h3>
+        <div class="grid2">
+          <label>Bit rate (kbps)<select id="cs-bps2"></select><small class="hint">Data per second. Higher = sharper handwriting but more Wi-Fi. Main: 3000+ for notebooks.</small></label>
+          <label>Frame rate (fps)<select id="cs-fps2"></select><small class="hint">Frames per second. 20 is smooth; lower saves Wi-Fi. A still notebook is fine at 10.</small></label>
+          <label>Key frame interval<select id="cs-gop2"></select><small class="hint">Frames between full pictures. Smaller = video starts faster when you join (20 ≈ 1 s). 160 ≈ 8 s wait.</small></label>
+          <label>Image quality (1 = best)<select id="cs-grade2"></select><small class="hint">Picture detail. 1 is the best quality and uses the most data.</small></label>
+          <label>Bit rate control<select id="cs-brmode2"><option value="1">VBR</option><option value="0">CBR</option></select><small class="hint">VBR: bit rate adapts to the scene (best quality). CBR: fixed rate (steady Wi-Fi use).</small></label>
+          <span id="cs-res2" class="muted"></span>
+        </div>
+        <div class="row">
+          <button id="cs-preset">Fill notebook preset</button>
+          <button id="cs-apply">Apply to camera</button>
+        </div>
+        <p class="muted">In the lists: ★ best or recommended, ✓ good, ~ ok, ✗ bad for reading a notebook.</p>
+        <p class="muted">Notebook preset: main stream 3072 kbps (3 Mbps), key frame every 20 frames, VBR, best quality. The video restarts for a few seconds after Apply.</p>
+      </div>
+      <p id="cs-status" class="muted" role="status"></p>
+    </section>
   </main>
+  <script src="hlink.js"></script>
   <script src="ble.js"></script>
+  <script src="player.js"></script>
   <script src="app.js"></script>
+  <script src="wifi-setup.js"></script>
+  <script src="camera-settings.js"></script>
 </body>
 </html>

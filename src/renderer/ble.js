@@ -2,7 +2,10 @@
 (function () {
   const STANDARD_16BIT = [];
   for (let u = 0x1800; u <= 0x185f; u++) STANDARD_16BIT.push(u);
-  const OPTIONAL_SERVICES = [...STANDARD_16BIT, 0xffe0, 0xfff0, 0xfee7];
+  const OPTIONAL_SERVICES = [...STANDARD_16BIT, 0x1910, 0xffe0, 0xfff0, 0xfee7];
+
+  // BluetoothCharacteristicProperties exposes flags as prototype getters, so Object.keys() is empty.
+  const PROP_NAMES = ['broadcast', 'read', 'writeWithoutResponse', 'write', 'notify', 'indicate', 'authenticatedSignedWrites'];
 
   const toHex = (dv) =>
     Array.from(new Uint8Array(dv.buffer, dv.byteOffset, dv.byteLength), (b) => b.toString(16).padStart(2, '0')).join('');
@@ -26,7 +29,7 @@
           entry.error = err.message;
         }
         for (const ch of chars) {
-          const properties = Object.keys(ch.properties).filter((k) => ch.properties[k]);
+          const properties = PROP_NAMES.filter((k) => ch.properties[k]);
           const c = { uuid: ch.uuid, properties };
           if (ch.properties.read) {
             try {

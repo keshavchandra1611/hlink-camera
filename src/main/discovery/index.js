@@ -2,12 +2,18 @@ const subnetMod = require('./subnet');
 const { sweepPort } = require('./sweep');
 const { browseMdns } = require('./mdns');
 const { probeOnvif } = require('./onvif');
+const { searchRound } = require('./hds');
 
 const RTSP_PORT = 554;
 
 async function defaultSweep(subnets) {
   const hosts = [...new Set(subnets.flatMap((s) => subnetMod.hostsInSubnet(s.ip, s.netmask)))];
   return sweepPort(hosts, RTSP_PORT);
+}
+
+async function defaultHds() {
+  const devices = await searchRound({ durationMs: 3000 });
+  return devices.map((d) => ({ ip: d.ip, name: d.name ? `${d.name} ${d.uid}` : d.uid })).filter((d) => d.ip);
 }
 
 async function discoverCameras(opts = {}) {
@@ -24,6 +30,7 @@ async function discoverCameras(opts = {}) {
     ['rtsp', async () => (await (opts.sweep || defaultSweep)(subnets)).map((ip) => ({ ip }))],
     ['mdns', async () => (opts.mdns || browseMdns)()],
     ['onvif', async () => (opts.onvif || probeOnvif)()],
+    ['hds', async () => (opts.hds || defaultHds)()],
   ];
   const results = await Promise.allSettled(sources.map(([, run]) => run()));
 

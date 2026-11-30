@@ -82,6 +82,7 @@ test('discoverCameras merges same ip from two sources into one entry with both s
     sweep: async () => ['192.168.1.50'],
     mdns: async () => [{ ip: '192.168.1.50', name: 'cam' }, { ip: '192.168.1.60', name: 'other' }],
     onvif: async () => [],
+    hds: async () => [],
   });
   assert.strictEqual(error, undefined);
   const c = cameras.find((x) => x.ip === '192.168.1.50');
@@ -96,6 +97,7 @@ test('discoverCameras survives a failing source', async () => {
     sweep: async () => { throw new Error('boom'); },
     mdns: async () => { throw new Error('boom'); },
     onvif: async () => [{ ip: '192.168.1.9', xaddrs: ['http://192.168.1.9/onvif/device_service'] }],
+    hds: async () => [],
   });
   assert.deepStrictEqual(cameras.map((c) => [c.ip, c.sources]), [['192.168.1.9', ['onvif']]]);
 });
