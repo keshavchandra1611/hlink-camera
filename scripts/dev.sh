@@ -1,4 +1,4 @@
-#!/usr/bin/zsh
+#!/usr/bin/env zsh
 # Fresh dev start: kill leftovers from earlier runs, build once, then watch TypeScript + the React window
 # and run Electron (restarts on change). Everything stops when you press Ctrl+C.
 cd "${0:A:h}/.."
