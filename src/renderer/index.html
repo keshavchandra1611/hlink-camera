@@ -9,11 +9,20 @@
 <body>
   <header><h1>Desk Camera</h1><span id="status">starting…</span></header>
   <main>
-    <section id="panel-ble"><h2>1. Bluetooth</h2><p class="muted">Scan and connect to the camera.</p></section>
+    <section id="panel-ble">
+      <h2>1. Bluetooth</h2>
+      <p class="muted">Scan and connect to the camera.</p>
+      <div class="row"><button id="ble-scan">Scan</button><button id="ble-cancel" hidden>Cancel</button></div>
+      <ul id="ble-devices" class="list"></ul>
+      <p id="ble-status" class="muted" role="status"></p>
+      <pre id="ble-dump" class="dump" hidden></pre>
+      <button id="ble-copy" hidden>Copy</button>
+    </section>
     <section id="panel-wifi"><h2>2. Wi-Fi setup</h2><p class="muted">Send Wi-Fi details to the camera.</p></section>
     <section id="panel-discovery"><h2>3. Find on network</h2><p class="muted">Discover the camera's IP address.</p></section>
     <section id="panel-live"><h2>4. Live view</h2><p class="muted">Watch the camera stream.</p></section>
   </main>
+  <script src="ble.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

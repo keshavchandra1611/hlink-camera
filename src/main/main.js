@@ -1,5 +1,6 @@
 const { app, BrowserWindow, ipcMain, safeStorage } = require('electron');
 const { createSettings } = require('./settings');
+const { createBleChooser } = require('./ble-chooser');
 const path = require('node:path');
 
 function createWindow() {
@@ -13,11 +14,17 @@ function createWindow() {
       nodeIntegration: false,
     },
   });
+  win.webContents.on('select-bluetooth-device', (event, deviceList, callback) => bleChooser.onSelect(event, deviceList, callback));
   win.loadFile(path.join(__dirname, '../renderer/index.html'));
   return win;
 }
 
 ipcMain.handle('ping', () => 'pong');
+
+const bleChooser = createBleChooser();
+ipcMain.handle('ble:devices', () => bleChooser.list());
+ipcMain.handle('ble:choose', (_e, id) => bleChooser.choose(id));
+ipcMain.handle('ble:cancel', () => bleChooser.cancel());
 
 let settings;
 function registerSettingsIpc() {

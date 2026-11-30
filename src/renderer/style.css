@@ -12,3 +12,11 @@ section h2 { margin: 0 0 6px; font-size: 15px; }
   header, section { background: #2c2c2e; border-color: #3a3a3c; }
   .muted, #status { color: #98989d; }
 }
+.row { display: flex; gap: 8px; margin: 8px 0; align-items: center; }
+.list { list-style: none; margin: 6px 0; padding: 0; }
+.list li { display: flex; justify-content: space-between; align-items: center; padding: 4px 0; font-size: 13px; }
+.dump { max-height: 200px; overflow: auto; font-size: 11px; background: rgba(128,128,128,.12); padding: 8px; border-radius: 6px; white-space: pre-wrap; }
+.error { color: #c0392b; }
+button { font: inherit; font-size: 13px; padding: 4px 12px; }
+input { font: inherit; font-size: 13px; padding: 3px 6px; }
+video { width: 100%; background: #000; border-radius: 6px; }
