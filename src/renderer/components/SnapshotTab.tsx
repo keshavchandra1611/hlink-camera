@@ -1,9 +1,9 @@
 // Pictures tab: press Start and the app asks the camera for a still picture every 3 seconds,
-// shows it with the time it was received burned in, until Stop.
+// shows it as the camera sent it (the time it arrived is written below the picture), until Stop.
 import { useEffect, useRef, useState } from 'react';
 import { useCamera } from '../CameraContext';
 import { CameraLogin } from './CameraLogin';
-import { SNAPSHOT_INTERVAL_MS, drawStamped, formatStamp, nextDelay } from '../lib/snapshot';
+import { SNAPSHOT_INTERVAL_MS, drawPicture, formatStamp, nextDelay } from '../lib/snapshot';
 
 export function SnapshotTab() {
   const { selected } = useCamera();
@@ -43,7 +43,7 @@ export function SnapshotTab() {
       if (r.ok) {
         try {
           const stamp = formatStamp(r.value.capturedAt);
-          if (canvas.current) await drawStamped(canvas.current, r.value.jpeg, stamp);
+          if (canvas.current) await drawPicture(canvas.current, r.value.jpeg);
           if (stopped) return;
           setHasPicture(true);
           setCount((n) => n + 1);

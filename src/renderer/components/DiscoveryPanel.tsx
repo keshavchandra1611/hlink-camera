@@ -12,6 +12,7 @@ function CameraCard({ cam, selected, onPick }: { cam: DiscoveredCamera; selected
         <span className="cam-ip">{cam.ip}</span>
         {cam.name && <span className="cam-name">{cam.name}</span>}
         {cam.uid && <span className="cam-uid">{cam.uid}</span>}
+        {cam.mac && <span className="cam-uid">MAC {cam.mac}</span>}
         <div className="cam-tags">
           {cam.sources.map((s) => <span key={s} className="tag">{s}</span>)}
         </div>
@@ -33,6 +34,7 @@ function SelectedBox() {
         <span className="cam-ip">{selected.ip}</span>
         {selected.name && <span className="cam-name">{selected.name}</span>}
         {selected.uid && <span className="cam-uid">{selected.uid}</span>}
+        {selected.mac && <span className="cam-uid">MAC {selected.mac}</span>}
         {status && <span className={`cam-status ${status.ok ? 'ok' : 'bad'}`}>{status.text}</span>}
       </div>
     </div>
@@ -69,7 +71,7 @@ export function DiscoveryPanel() {
   // Stay on the current tab, unless it is empty and the other one has results.
   const active: Tab = (tab === 'cams' ? cams.length : others.length) ? tab : (cams.length || !others.length ? 'cams' : 'other');
   const shown = active === 'cams' ? cams : others;
-  const isSelected = (c: DiscoveredCamera) => Boolean(selected && ((c.uid && c.uid === selected.uid) || c.ip === selected.ip));
+  const isSelected = (c: DiscoveredCamera) => Boolean(selected && ((c.uid && c.uid === selected.uid) || (c.mac && c.mac === selected.mac) || c.ip === selected.ip));
 
   return (
     <section id="panel-discovery">

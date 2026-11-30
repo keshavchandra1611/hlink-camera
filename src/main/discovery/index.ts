@@ -5,7 +5,7 @@ import { probeOnvif } from './onvif';
 import { searchRound } from './hds';
 import type { DiscoveredCamera, DiscoveryResult } from '../../shared/types';
 
-interface Found { ip: string; name?: string; uid?: string }
+interface Found { ip: string; name?: string; uid?: string; mac?: string }
 
 export interface DiscoverOptions {
   localSubnets?: () => subnetMod.Subnet[];
@@ -24,7 +24,7 @@ async function defaultSweep(subnets: subnetMod.Subnet[]): Promise<string[]> {
 
 async function defaultHds(): Promise<Found[]> {
   const devices = await searchRound({ durationMs: 3000 });
-  return devices.map((d) => ({ ip: d.ip, name: d.name, uid: d.uid })).filter((d) => d.ip);
+  return devices.map((d) => ({ ip: d.ip, name: d.name, uid: d.uid, mac: d.mac })).filter((d) => d.ip);
 }
 
 export async function discoverCameras(opts: DiscoverOptions = {}): Promise<DiscoveryResult> {
@@ -62,6 +62,7 @@ export async function discoverCameras(opts: DiscoverOptions = {}): Promise<Disco
       if (!cam.sources.includes(source)) cam.sources.push(source);
       if (item.name && !cam.name) cam.name = item.name;
       if (item.uid && !cam.uid) cam.uid = item.uid;
+      if (item.mac && !cam.mac) cam.mac = item.mac;
     }
   });
   const cameras = [...byIp.values()].sort((a, b) => a.ip.localeCompare(b.ip, undefined, { numeric: true }));

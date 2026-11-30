@@ -113,3 +113,17 @@ test('discoverCameras never throws even if localSubnets throws', async () => {
   assert.deepStrictEqual(res.cameras, []);
   assert.ok(res.error);
 });
+
+test('discoverCameras keeps the camera ID and MAC address that the hds source reports', async () => {
+  const r = await discoverCameras({
+    localSubnets: () => [{ ip: '10.0.0.2', netmask: '255.255.255.0' } as any],
+    sweep: async () => ['10.0.0.9'],
+    mdns: async () => [],
+    onvif: async () => [],
+    hds: async () => [{ ip: '10.0.0.9', name: 'IPCAM', uid: 'SSAU-480318-ADAFC', mac: 'FC:37:6D:1B:2D:8A' }],
+  });
+  assert.strictEqual(r.cameras.length, 1);
+  assert.strictEqual(r.cameras[0].uid, 'SSAU-480318-ADAFC');
+  assert.strictEqual(r.cameras[0].mac, 'FC:37:6D:1B:2D:8A');
+  assert.deepStrictEqual(r.cameras[0].sources.sort(), ['hds', 'rtsp']);
+});

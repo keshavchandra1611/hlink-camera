@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert';
-import { parseVars, parseVideo, buildSetVenc, buildSetVideo, createCameraApi, isJpeg, SNAPSHOT_PATHS, rangesForModel, parseImage, buildSetImage, buildSetInfrared, parseDetection, buildSetDetection } from '../src/main/camera/api';
+import { parseVars, parseVideo, buildSetVenc, buildSetVideo, createCameraApi, isJpeg, SNAPSHOT_PATHS, formatClock, parseTime, wallClock, buildSetTime, validatePassword, buildSetUser, hasAccount, rangesForModel, parseImage, buildSetImage, buildSetInfrared, parseDetection, buildSetDetection } from '../src/main/camera/api';
 
 const SAMPLE = `var bps_1="1280";
 var fps_1="20";
@@ -205,4 +205,136 @@ test('snapshot reports a bad login, a bad IP and a non-picture reply clearly', a
   await assert.rejects(() => denied.snapshot('not-an-ip'), /No camera IP/);
   const html = createCameraApi({ fetchImpl: async () => ({ status: 200, ok: true, text: async () => '', arrayBuffer: async () => bufOf(new TextEncoder().encode('<html>Login error</html>')) }) });
   await assert.rejects(() => html.snapshot('10.0.0.5'), /complete picture/);
+});
+
+const TIME = `var time="20261130171453";
+var timeZone="Asia/Calcutta";
+var dstmode="off";
+var ntpenable="0";
+var ntpserver="pool.ntp.org";
+var ntpinterval="6";
+`;
+const ZONE = { timezone: 'Asia/Calcutta', dst: false, ntpEnabled: false, ntpServer: 'pool.ntp.org', ntpIntervalHours: 6 };
+
+test('formatClock turns 14 digits into a readable time and rejects anything else', () => {
+  assert.strictEqual(formatClock('20261130171453'), '2026-11-30 17:14:53');
+  assert.strictEqual(formatClock(''), '');
+  assert.strictEqual(formatClock('2026'), '');
+});
+
+test('parseTime reads zone, daylight saving and internet time, whatever the capitalisation', () => {
+  const t = parseTime(parseVars(TIME));
+  assert.strictEqual(t.clock, '2026-11-30 17:14:53');
+  assert.deepStrictEqual(t.settings, ZONE);
+  const lower = parseTime(parseVars('var timezone="Asia/Tokyo";var dstmode="on";var ntpenable="1";var ntpserver="time.google.com";var ntpinterval="99";'));
+  assert.deepStrictEqual(lower.settings, { timezone: 'Asia/Tokyo', dst: true, ntpEnabled: true, ntpServer: 'time.google.com', ntpIntervalHours: 1 });
+});
+
+test('wallClock shows the same moment in the chosen time zone, in the camera format', () => {
+  const moment = new Date('2026-11-30T12:14:53Z');
+  assert.strictEqual(wallClock('Asia/Calcutta', moment), '2026.11.30.17.44.53');
+  assert.strictEqual(wallClock('Asia/Tokyo', moment), '2026.11.30.21.14.53');
+  assert.strictEqual(wallClock('America/Los_Angeles', moment), '2026.11.30.04.14.53');
+  assert.strictEqual(wallClock('Asia/Calcutta', new Date('2026-12-31T23:59:59Z')), '2027.01.01.05.29.59', 'rolls over into the next year');
+  assert.throws(() => wallClock('Not/AZone', moment), /does not know the time zone/);
+});
+
+test('buildSetTime builds the two requests the camera page sends', () => {
+  assert.strictEqual(buildSetTime(ZONE), 'cmd=setservertime&-timezone=Asia%2FCalcutta&-dstmode=off&cmd=setntpattr&-ntpenable=0');
+  assert.strictEqual(
+    buildSetTime({ ...ZONE, ntpEnabled: true, dst: true }),
+    'cmd=setntpattr&-ntpenable=1&-ntpserver=pool.ntp.org&-ntpinterval=6&cmd=setservertime&-timezone=Asia%2FCalcutta&-dstmode=on',
+  );
+  assert.strictEqual(
+    buildSetTime(ZONE, '2026.11.30.17.44.53'),
+    'cmd=setservertime&-time=2026.11.30.17.44.53&-timezone=Asia%2FCalcutta&-dstmode=off&cmd=setntpattr&-ntpenable=0',
+  );
+});
+
+test('buildSetTime refuses unknown zones, bad servers, bad intervals and a hand-set clock with internet time on', () => {
+  assert.throws(() => buildSetTime({ ...ZONE, timezone: 'Mars/Olympus' }), /time zones in the list/);
+  assert.throws(() => buildSetTime({ ...ZONE, ntpEnabled: true, ntpServer: 'bad host!' }), /host name/);
+  assert.throws(() => buildSetTime({ ...ZONE, ntpEnabled: true, ntpIntervalHours: 0 }), /1 to 24/);
+  assert.throws(() => buildSetTime({ ...ZONE, ntpEnabled: true }, '2026.11.30.17.44.53'), /internet time off/);
+  assert.doesNotThrow(() => buildSetTime({ ...ZONE, ntpServer: 'bad host!' }), 'server is ignored while internet time is off');
+});
+
+test('password rules and the setuserattr request', () => {
+  for (const ok of ['Sample@1234', 'abc123', 'A.b_c-d!e$f*g,h']) assert.doesNotThrow(() => validatePassword(ok), ok);
+  for (const bad of ['short', 'has space1', 'pa%ss1234', 'a&b=c1234', 'quote\'s123', 'x'.repeat(33), '', 'ünïcode1']) assert.throws(() => validatePassword(bad), /New password must be/, bad);
+  assert.strictEqual(buildSetUser('admin', 'Sample@1234'), 'cmd=setuserattr&-at_username=admin&-at_newname=admin&-at_password=Sample%401234');
+  assert.throws(() => buildSetUser('ad min', 'Sample@1234'), /username/);
+});
+
+test('hasAccount looks for the login name among the camera accounts', () => {
+  const v = parseVars('var at_username0="admin";var at_username1="user";var at_username2="guest";');
+  assert.strictEqual(hasAccount(v, 'admin'), true);
+  assert.strictEqual(hasAccount(v, 'guest'), true);
+  assert.strictEqual(hasAccount(v, 'root'), false);
+});
+
+// A pretend camera: knows one password, answers a failed login with the 200 "error" page like the real one does.
+function pretendCamera(opts: { password: string; storeAs?: (sent: string) => string; ignoreChange?: boolean }) {
+  const state = { password: opts.password, calls: [] as string[] };
+  const fetchImpl = async (url: string, init: { headers: Record<string, string> }) => {
+    const [user, pass] = Buffer.from(init.headers.Authorization.split(' ')[1], 'base64').toString().split(/:(.*)/s);
+    const query = decodeURIComponent(url.split('?')[1] || '');
+    state.calls.push(query.split('&')[0]);
+    const text = async () => (pass !== state.password
+      ? '<html><body>Error: username or password error,please input again.</body></html>'
+      : query.startsWith('cmd=getuserattr') ? 'var at_username0="admin";var at_username1="user";var at_username2="guest";'
+      : query.startsWith('cmd=setuserattr') ? (() => { if (!opts.ignoreChange) { const sent = /-at_password=(.*)$/.exec(query)![1]; state.password = opts.storeAs ? opts.storeAs(sent) : sent; } return '[Succeed]'; })()
+      : query.startsWith('cmd=getservertime') ? TIME
+      : 'var model="X";');
+    return { status: 200, ok: true, text: await text().then((t) => t), arrayBuffer: undefined as any } as any;
+  };
+  return { state, api: createCameraApi({ fetchImpl: ((u: string, i: any) => fetchImpl(u, i).then((r: any) => ({ ...r, text: async () => r.text }))) as any }) };
+}
+
+test('changePassword: reads the accounts, sets the password, proves the new one logs in', async () => {
+  const { state, api } = pretendCamera({ password: 'oldpass1' });
+  await api.changePassword('10.0.0.5', 'Sample@1234', { user: 'admin', pass: 'oldpass1' });
+  assert.strictEqual(state.password, 'Sample@1234');
+  assert.deepStrictEqual(state.calls, ['cmd=getuserattr', 'cmd=setuserattr', 'cmd=getserverinfo']);
+});
+
+test('changePassword with a wrong current login changes nothing', async () => {
+  const { state, api } = pretendCamera({ password: 'oldpass1' });
+  await assert.rejects(() => api.changePassword('10.0.0.5', 'Sample@1234', { user: 'admin', pass: 'WRONG' }), /\(401\)/);
+  assert.strictEqual(state.password, 'oldpass1');
+  assert.ok(!state.calls.includes('cmd=setuserattr'), 'no change was even attempted');
+});
+
+test('changePassword for a name that is not an account does not try to change anything', async () => {
+  const { state, api } = pretendCamera({ password: 'oldpass1' });
+  await assert.rejects(() => api.changePassword('10.0.0.5', 'Sample@1234', { user: 'root', pass: 'oldpass1' }), /not one of the camera's accounts|\(401\)/);
+  assert.ok(!state.calls.includes('cmd=setuserattr'));
+});
+
+test('changePassword says when the camera ignored the change, and when it stored something else', async () => {
+  const ignored = pretendCamera({ password: 'oldpass1', ignoreChange: true });
+  await assert.rejects(() => ignored.api.changePassword('10.0.0.5', 'Sample@1234', { user: 'admin', pass: 'oldpass1' }), /still uses the old one/);
+  const garbled = pretendCamera({ password: 'oldpass1', storeAs: (sent) => sent.toUpperCase() });
+  await assert.rejects(() => garbled.api.changePassword('10.0.0.5', 'Sample@1234', { user: 'admin', pass: 'oldpass1' }), /rejects both/);
+});
+
+test('changePassword refuses a bad new password before talking to the camera', async () => {
+  const { state, api } = pretendCamera({ password: 'oldpass1' });
+  await assert.rejects(() => api.changePassword('10.0.0.5', 'has space1', { user: 'admin', pass: 'oldpass1' }), /New password must be/);
+  assert.deepStrictEqual(state.calls, []);
+});
+
+test('a 200 page saying the login failed counts as a rejected login for every call', async () => {
+  const { api } = pretendCamera({ password: 'oldpass1' });
+  await assert.rejects(() => api.getTime('10.0.0.5', { user: 'admin', pass: 'nope' }), /\(401\)/);
+  assert.strictEqual((await api.getTime('10.0.0.5', { user: 'admin', pass: 'oldpass1' })).settings.timezone, 'Asia/Calcutta');
+});
+
+test('setTime from the computer turns internet time off and sends the time in the chosen zone', async () => {
+  const urls: string[] = [];
+  const api = createCameraApi({ fetchImpl: async (url) => { urls.push(decodeURIComponent(url)); return { status: 200, ok: true, text: async () => '[Succeed]' }; } });
+  await api.setTime('10.0.0.5', { ...ZONE, ntpEnabled: true }, true, {}, new Date('2026-11-30T12:14:53Z'));
+  assert.ok(urls[0].includes('-time=2026.11.30.17.44.53'));
+  assert.ok(urls[0].includes('-timezone=Asia/Calcutta'));
+  assert.ok(urls[0].endsWith('cmd=setntpattr&-ntpenable=0'));
 });

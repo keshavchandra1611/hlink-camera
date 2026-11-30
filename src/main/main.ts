@@ -9,7 +9,7 @@ import { probeCodec, probePath } from './stream/rtsp';
 import { createBleChooser } from './ble-chooser';
 import { findCamera, searchRound } from './discovery/hds';
 import { createCameraApi, PROFILES } from './camera/api';
-import type { DetectionSettings, ImageSettings, Result, SetVideoRequest, ThemeMode } from '../shared/types';
+import type { DetectionSettings, ImageSettings, Result, SetTimeRequest, SetVideoRequest, ThemeMode } from '../shared/types';
 
 let mainWin: BrowserWindow | null = null;
 let streamController: ReturnType<typeof createStreamController> | null = null;
@@ -155,6 +155,25 @@ function registerSettingsIpc(): void {
     const target = await camIp(ip);
     const jpeg = await cameraApi.snapshot(target, camCreds());
     return { ip: target, capturedAt: Date.now(), jpeg };
+  }));
+
+  // Time zone, internet time and the camera's clock.
+  ipcMain.handle('camera:getTime', (_e, { ip }: { ip?: string } = {}) => wrap(async () => {
+    const target = await camIp(ip);
+    return { ip: target, ...(await cameraApi.getTime(target, camCreds())) };
+  }));
+  ipcMain.handle('camera:setTime', (_e, { settings, fromComputer, ip }: SetTimeRequest) => wrap(async () => {
+    const target = await camIp(ip);
+    return { replies: [await cameraApi.setTime(target, settings, fromComputer, camCreds())] };
+  }));
+
+  // Change the camera's password. Saved in the app only after the camera accepted a login with the new one.
+  ipcMain.handle('camera:setPassword', (_e, { newPassword, ip }: { newPassword: string; ip?: string }) => wrap(async () => {
+    const target = await camIp(ip);
+    const creds = camCreds();
+    await cameraApi.changePassword(target, newPassword, creds);
+    settings.setCredentials(creds.user, newPassword);
+    return { user: creds.user };
   }));
 
   // Picture controls (flip, mirror, brightness...) and human detection. Writes only on an explicit Apply click.

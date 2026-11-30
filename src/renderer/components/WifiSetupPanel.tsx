@@ -1,17 +1,19 @@
 // Wi-Fi setup wizard for the HLINK camera.
 // 1 find camera over Bluetooth -> 2 camera scans Wi-Fi -> 3 pick network + password
-// -> 4 send credentials -> 5 camera joins Wi-Fi -> 6 find it on the network (UDP discovery).
+// -> 4 send credentials -> 5 camera joins Wi-Fi -> 6 find it on the network (UDP discovery)
+// -> 7 set its time zone (required, cannot be skipped).
 import { useEffect, useRef, useState } from 'react';
 import type { BleDevice } from '../../shared/types';
 import * as H from '../../shared/hlink';
 import type { WifiNetwork } from '../../shared/hlink';
 import { useCamera } from '../CameraContext';
 import { onHdsRound } from '../lib/events';
+import { TimezoneStep } from './TimezoneStep';
 
 const dec = new TextDecoder();
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 const bytesOf = (dv: DataView) => new Uint8Array(dv.buffer.slice(dv.byteOffset, dv.byteOffset + dv.byteLength));
-const STAGES = ['Sending Wi-Fi details', 'Camera accepted', 'Looking for the camera on the network', 'Found'];
+const STAGES = ['Sending Wi-Fi details', 'Camera accepted', 'Looking for the camera on the network', 'Found', 'Time zone set (required)'];
 
 interface Session {
   device: BluetoothDevice;
@@ -38,6 +40,7 @@ export function WifiSetupPanel() {
   const [sendBusy, setSendBusy] = useState(false);
   const [progress, setProgress] = useState<{ index: number; failed?: string } | null>(null);
   const [result, setResult] = useState('');
+  const [needZone, setNeedZone] = useState<string | null>(null); // IP of the camera that still needs its time zone
 
   const session = useRef<Session | null>(null);
   const busy = useRef(false);
@@ -154,6 +157,7 @@ export function WifiSetupPanel() {
     busy.current = true;
     setSendBusy(true);
     setResult('');
+    setNeedZone(null);
     const { cmd, res, device, uid } = s;
     let acked = false;
     let dropped = false;
@@ -179,10 +183,11 @@ export function WifiSetupPanel() {
       onRound.current = ({ round }) => say(`Looking for the camera on the network… (round ${round})`);
       const { device: found, cancelled } = await window.api.hds.find(uid, 90000);
       if (found) {
-        setProgress({ index: 3 });
-        setResult(`Camera found: ${found.ip} (${found.uid})`);
-        say('Done. The camera is on the Wi-Fi.');
-        await camera.select({ uid: found.uid, ip: found.ip, name: found.name });
+        setProgress({ index: 4 });
+        setResult(`Camera found: ${found.ip} (${found.uid}${found.mac ? `, MAC ${found.mac}` : ''})`);
+        say('The camera is on the Wi-Fi. One required step is left: set its time zone.');
+        await camera.select({ uid: found.uid, ip: found.ip, name: found.name, mac: found.mac });
+        setNeedZone(found.ip);
       } else {
         setProgress({ index: 2, failed: cancelled ? 'Cancelled.' : 'The camera took the details but has not answered on the network yet. Check the password was right, then search again from the "Find on network" panel.' });
         say(cancelled ? 'Cancelled.' : 'Camera not found yet.', true);
@@ -234,6 +239,7 @@ export function WifiSetupPanel() {
             {progress?.failed && <li className="error">{progress.failed}</li>}
           </ul>
           <p id="wf-result">{result}</p>
+          {needZone && <TimezoneStep ip={needZone} onDone={() => { setNeedZone(null); setProgress({ index: 5 }); say('Setup complete: Wi-Fi and time zone are set.'); }} />}
         </div>
       )}
       <p id="wf-status" className={`muted${isError ? ' error' : ''}`} role="status">{status}</p>

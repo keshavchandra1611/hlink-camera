@@ -3,7 +3,7 @@
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { useCamera } from '../CameraContext';
 import { CameraLogin } from './CameraLogin';
-import { SNAPSHOT_INTERVAL_MS, drawStamped, formatStamp } from '../lib/snapshot';
+import { SNAPSHOT_INTERVAL_MS, drawPicture, formatStamp } from '../lib/snapshot';
 import { createScheduler } from '../lib/gridScheduler';
 import { SessionStore, type TileState } from '../lib/session';
 import { byIp, isIdentifiedCamera } from '../lib/cameras';
@@ -26,7 +26,7 @@ const Tile = memo(function Tile({ ip, label, onOpen }: { ip: string; label: stri
       if (!pic) { drawn.current = 0; return; }
       if (pic.count !== drawn.current && canvas.current) {
         drawn.current = pic.count;
-        drawStamped(canvas.current, pic.blob, formatStamp(pic.capturedAt), { maxWidth: TILE_WIDTH }).catch(() => {});
+        drawPicture(canvas.current, pic.blob, { maxWidth: TILE_WIDTH }).catch(() => {});
       }
     };
     sync();
@@ -52,10 +52,14 @@ const Tile = memo(function Tile({ ip, label, onOpen }: { ip: string; label: stri
 
 function Enlarged({ ip, onClose }: { ip: string; onClose: () => void }) {
   const canvas = useRef<HTMLCanvasElement>(null);
+  const [at, setAt] = useState('');
   useEffect(() => {
     const draw = () => {
       const pic = store.get(ip)?.picture;
-      if (pic && canvas.current) drawStamped(canvas.current, pic.blob, formatStamp(pic.capturedAt)).catch(() => {});
+      if (pic && canvas.current) {
+        drawPicture(canvas.current, pic.blob).catch(() => {});
+        setAt(formatStamp(pic.capturedAt));
+      }
     };
     draw();
     const off = store.subscribe(ip, draw);
@@ -65,7 +69,7 @@ function Enlarged({ ip, onClose }: { ip: string; onClose: () => void }) {
   }, [ip, onClose]);
   return (
     <div id="grid-modal" className="modal" onClick={onClose}>
-      <div className="modal-bar"><span>{ip}</span><span className="muted">Click anywhere or press Esc to close</span></div>
+      <div className="modal-bar"><span>{ip}</span><span>{at}</span><span className="muted">Click anywhere or press Esc to close</span></div>
       <canvas ref={canvas} />
     </div>
   );

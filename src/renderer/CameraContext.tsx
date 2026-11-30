@@ -8,7 +8,7 @@ interface CameraApi {
   selected: SavedCamera | null;
   /** Result of the check made when the app starts (online / not answering). */
   status: CameraStatus | null;
-  select(cam: { uid?: string; ip: string; name?: string }): Promise<void>;
+  select(cam: { uid?: string; ip: string; name?: string; mac?: string }): Promise<void>;
   unselect(): Promise<void>;
   /** Everything the last Discover found on the network (kept for the session, shared by the panels). */
   found: DiscoveredCamera[];
@@ -28,8 +28,8 @@ export function CameraProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<CameraStatus | null>(null);
   const [found, setFound] = useState<DiscoveredCamera[]>([]);
 
-  const select = useCallback(async (cam: { uid?: string; ip: string; name?: string }) => {
-    const next: SavedCamera = { uid: cam.uid || '', ip: cam.ip, name: cam.name || '' };
+  const select = useCallback(async (cam: { uid?: string; ip: string; name?: string; mac?: string }) => {
+    const next: SavedCamera = { uid: cam.uid || '', ip: cam.ip, name: cam.name || '', ...(cam.mac ? { mac: cam.mac } : {}) };
     await window.api.settings.set('lastCameraIp', next.ip);
     await window.api.settings.set('lastCamera', next);
     setSelected(next);
@@ -61,9 +61,9 @@ export function CameraProvider({ children }: { children: ReactNode }) {
       if (!saved.uid) return;
       const { device } = await window.api.hds.find(saved.uid, 6000);
       if (!device) { setStatus({ ok: false, text: 'not answering. Is it on this Wi-Fi? Click Discover.' }); return; }
-      if (device.ip !== saved.ip) {
-        await select({ uid: device.uid, ip: device.ip, name: device.name });
-        setStatus({ ok: true, text: 'online (address updated)' });
+      if (device.ip !== saved.ip || device.mac !== saved.mac) {
+        await select({ uid: device.uid, ip: device.ip, name: device.name, mac: device.mac });
+        setStatus({ ok: true, text: device.ip !== saved.ip ? 'online (address updated)' : 'online' });
       } else {
         setStatus({ ok: true, text: 'online' });
       }

@@ -2,15 +2,19 @@ import { useState } from 'react';
 import { VideoTab } from './VideoTab';
 import { ImageTab } from './ImageTab';
 import { DetectionTab } from './DetectionTab';
+import { TimeTab } from './TimeTab';
+import { AccountTab } from './AccountTab';
 
-type Tab = 'video' | 'image' | 'detect';
+type Tab = 'video' | 'image' | 'detect' | 'time' | 'account';
 const TABS: Array<{ id: Tab; text: string }> = [
   { id: 'video', text: 'Video' },
   { id: 'image', text: 'Image' },
   { id: 'detect', text: 'Detection' },
+  { id: 'time', text: 'Time' },
+  { id: 'account', text: 'Password' },
 ];
 
-/** Camera settings: three tabs. All stay mounted so edits are kept when you switch tabs. */
+/** Camera settings: five tabs. All stay mounted so edits are kept when you switch tabs. */
 export function SettingsPanel() {
   const [tab, setTab] = useState<Tab>('video');
   return (
@@ -25,6 +29,8 @@ export function SettingsPanel() {
       <div className="tab-body" hidden={tab !== 'video'}><VideoTab /></div>
       <div className="tab-body" hidden={tab !== 'image'}><ImageTab /></div>
       <div className="tab-body" hidden={tab !== 'detect'}><DetectionTab /></div>
+      <div className="tab-body" hidden={tab !== 'time'}><TimeTab /></div>
+      <div className="tab-body" hidden={tab !== 'account'}><AccountTab /></div>
     </section>
   );
 }

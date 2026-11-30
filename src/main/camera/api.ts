@@ -1,7 +1,8 @@
 // Client for the camera's own Hi3510-style CGI (the same calls its web settings page makes).
 // Read:  GET /cgi-bin/hi3510/param.cgi?cmd=getvencattr&-chn=011&cmd=getvencattr&-chn=012&cmd=getvideoattr
 // Write: GET /cgi-bin/hi3510/param.cgi?cmd=setvencattr&-chn=11&-bps=..&-fps=..&-brmode=..&-gop=..&-imagegrade=..
-import type { DetectionSettings, ImageRanges, ImageSettings, Infrared, StreamEdit, VideoSettings, VideoStream } from '../../shared/types';
+import type { DetectionSettings, ImageRanges, ImageSettings, Infrared, StreamEdit, TimeSettings, VideoSettings, VideoStream } from '../../shared/types';
+import { isKnownTimezone } from '../../shared/timezones';
 
 const CGI = '/cgi-bin/hi3510/param.cgi';
 export const PROFILES = ['H264 baseline', 'H264 main', 'H264 high', 'H265 main']; // index = -profile value
@@ -129,6 +130,81 @@ export function buildSetDetection(d: DetectionSettings): string {
   return `cmd=setsmdattr&-smd_enable=${d.enabled ? 1 : 0}&-smd_type=${d.type === 'car' ? 1 : 0}&-smd_gthresh=${d.sensitivity}&-smd_rect=${d.showBox ? 1 : 0}`;
 }
 
+/** The camera's clock as "2026-11-30 17:14:53" from its "20261130171453" form. Empty if it is not that shape. */
+export function formatClock(raw: unknown): string {
+  const m = /^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})$/.exec(String(raw ?? '').trim());
+  return m ? `${m[1]}-${m[2]}-${m[3]} ${m[4]}:${m[5]}:${m[6]}` : '';
+}
+
+/** Reads a reply value whatever the capitalisation of its name (the camera page itself writes timeZone). */
+const pick = (vars: Record<string, string>, name: string): string | undefined => {
+  const key = Object.keys(vars).find((k) => k.toLowerCase() === name.toLowerCase());
+  return key === undefined ? undefined : vars[key];
+};
+
+export function parseTime(vars: Record<string, string>): { clock: string; settings: TimeSettings } {
+  const interval = Number(pick(vars, 'ntpinterval'));
+  return {
+    clock: formatClock(pick(vars, 'time')),
+    settings: {
+      timezone: pick(vars, 'timezone') ?? '',
+      dst: pick(vars, 'dstmode') === 'on',
+      ntpEnabled: pick(vars, 'ntpenable') === '1',
+      ntpServer: pick(vars, 'ntpserver') ?? '',
+      ntpIntervalHours: Number.isInteger(interval) && interval >= 1 && interval <= 24 ? interval : 1,
+    },
+  };
+}
+
+/** The time in a given time zone as the camera wants it: "2026.11.30.17.14.53". Throws for a zone this computer does not know. */
+export function wallClock(zone: string, now: Date = new Date()): string {
+  let parts: Intl.DateTimeFormatPart[];
+  try {
+    parts = new Intl.DateTimeFormat('en-GB', { timeZone: zone, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' }).formatToParts(now);
+  } catch {
+    throw new Error(`This computer does not know the time zone ${zone}`);
+  }
+  const g = (t: string) => parts.find((p) => p.type === t)?.value ?? '';
+  return `${g('year')}.${g('month')}.${g('day')}.${g('hour')}.${g('minute')}.${g('second')}`;
+}
+
+/** The settings the camera's time page sends: time zone + daylight saving, and internet time on or off. `clock` also sets the time. */
+export function buildSetTime(s: TimeSettings, clock?: string): string {
+  if (!isKnownTimezone(s.timezone)) throw new Error('Choose one of the time zones in the list');
+  const server = s.ntpServer.trim();
+  if (s.ntpEnabled) {
+    if (!/^[A-Za-z0-9.-]{1,45}$/.test(server)) throw new Error('Internet time server: use a host name such as pool.ntp.org (letters, numbers, dots, dashes; up to 45 characters)');
+    if (!Number.isInteger(s.ntpIntervalHours) || s.ntpIntervalHours < 1 || s.ntpIntervalHours > 24) throw new Error('Check internet time every 1 to 24 hours');
+  }
+  const zone = `cmd=setservertime&${clock ? `-time=${clock}&` : ''}-timezone=${encodeURIComponent(s.timezone)}&-dstmode=${s.dst ? 'on' : 'off'}`;
+  const ntp = s.ntpEnabled ? `cmd=setntpattr&-ntpenable=1&-ntpserver=${encodeURIComponent(server)}&-ntpinterval=${s.ntpIntervalHours}` : 'cmd=setntpattr&-ntpenable=0';
+  if (clock && s.ntpEnabled) throw new Error('Turn internet time off to set the clock by hand');
+  return s.ntpEnabled ? `${ntp}&${zone}` : `${zone}&${ntp}`;
+}
+
+/**
+ * A new password the app will send. Kept to characters that no web request parser treats specially, so what the
+ * camera stores is exactly what was typed (a mismatch would lock everyone out).
+ */
+export const PASSWORD_RULE = '6 to 32 characters: letters, numbers and @ . _ - ! $ * ,';
+export function validatePassword(p: string): void {
+  if (!/^[A-Za-z0-9@._!$*,-]{6,32}$/.test(p)) throw new Error(`New password must be ${PASSWORD_RULE}`);
+}
+
+export function buildSetUser(user: string, password: string): string {
+  validatePassword(password);
+  if (!/^[A-Za-z0-9._-]{1,63}$/.test(user)) throw new Error('Unsupported camera username');
+  return `cmd=setuserattr&-at_username=${encodeURIComponent(user)}&-at_newname=${encodeURIComponent(user)}&-at_password=${encodeURIComponent(password)}`;
+}
+
+/** True if this username is one of the camera's accounts (its reply lists at_username0..2). */
+export function hasAccount(vars: Record<string, string>, user: string): boolean {
+  return [0, 1, 2].some((i) => vars[`at_username${i}`] === user);
+}
+
+const LOGIN_ERROR = /username or password error/i;
+const LOGIN_REJECTED = 'Camera rejected the login (401). Check the username and password.';
+
 export interface Creds { user?: string; pass?: string }
 type FetchLike = (url: string, init: { headers: Record<string, string>; signal: AbortSignal }) => Promise<{ status: number; ok: boolean; text(): Promise<string>; arrayBuffer?(): Promise<ArrayBuffer> }>;
 
@@ -149,14 +225,16 @@ export function createCameraApi({ fetchImpl = fetch as unknown as FetchLike, tim
       headers: { Authorization: `Basic ${Buffer.from(`${user}:${pass}`).toString('base64')}` },
       signal: AbortSignal.timeout(timeout),
     });
-    if (res.status === 401) throw new Error('Camera rejected the login (401). Check the username and password.');
+    if (res.status === 401) throw new Error(LOGIN_REJECTED);
     return res;
   }
 
   async function call(ip: string | undefined, query: string, creds: Creds = {}): Promise<string> {
     const res = await request(ip, `${CGI}?${query}`, creds);
     if (!res.ok) throw new Error(`Camera replied HTTP ${res.status}`);
-    return res.text();
+    const text = await res.text();
+    if (LOGIN_ERROR.test(text)) throw new Error(LOGIN_REJECTED); // some replies are a 200 page saying the login failed
+    return text;
   }
 
   return {
@@ -172,6 +250,30 @@ export function createCameraApi({ fetchImpl = fetch as unknown as FetchLike, tim
         return bytes;
       }
       throw new Error('This camera does not offer snapshots at the usual address.');
+    },
+    async getTime(ip: string | undefined, creds?: Creds) {
+      const vars = parseVars(await call(ip, 'cmd=getservertime&cmd=getntpattr', creds));
+      if (pick(vars, 'timezone') === undefined) throw new Error('Unexpected reply from the camera (no time settings found)');
+      return parseTime(vars);
+    },
+    /** Writes the time zone and internet time. With `fromComputer` it also sets the camera's clock to this computer's. */
+    async setTime(ip: string | undefined, s: TimeSettings, fromComputer: boolean, creds?: Creds, now: Date = new Date()): Promise<string> {
+      const clock = fromComputer ? wallClock(s.timezone, now) : undefined;
+      return call(ip, buildSetTime(fromComputer ? { ...s, ntpEnabled: false } : s, clock), creds);
+    },
+    /**
+     * Changes the password of the account the app logs in with, then proves it worked by logging in with the new one.
+     * Throws a message that says exactly what state the camera is in if that fails.
+     */
+    async changePassword(ip: string | undefined, newPassword: string, creds: Required<Creds>): Promise<void> {
+      validatePassword(newPassword);
+      const accounts = parseVars(await call(ip, 'cmd=getuserattr', creds)); // also proves the current login works
+      if (!hasAccount(accounts, creds.user)) throw new Error(`"${creds.user}" is not one of the camera's accounts`);
+      await call(ip, buildSetUser(creds.user, newPassword), creds);
+      const works = async (c: Required<Creds>) => { try { await call(ip, 'cmd=getserverinfo', c); return true; } catch { return false; } };
+      if (await works({ user: creds.user, pass: newPassword })) return;
+      if (await works(creds)) throw new Error('The camera did not accept the new password and still uses the old one.');
+      throw new Error('The camera now rejects both the old and the new password. Try the new one in the camera\'s own app; if that fails, the camera needs a reset.');
     },
     async getVideo(ip: string | undefined, creds?: Creds): Promise<VideoSettings> {
       const text = await call(ip, 'cmd=getvencattr&-chn=011&cmd=getvencattr&-chn=012&cmd=getvideoattr', creds);

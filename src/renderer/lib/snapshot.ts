@@ -1,4 +1,4 @@
-// Helpers for the "Pictures" tab: the capture interval, the timestamp text, and drawing a picture with its timestamp.
+// Helpers for the picture views: the capture interval, the time text shown next to a picture, and drawing a picture.
 
 /** One picture is requested every 3 seconds while capturing is on. */
 export const SNAPSHOT_INTERVAL_MS = 3000;
@@ -15,8 +15,8 @@ export function nextDelay(startedAt: number, now: number, interval = SNAPSHOT_IN
   return Math.max(0, interval - (now - startedAt));
 }
 
-/** Draws the JPEG on the canvas (full size unless maxWidth is given) and burns the timestamp into the bottom-left corner. */
-export async function drawStamped(canvas: HTMLCanvasElement, jpeg: Uint8Array | Blob, text: string, opts: { maxWidth?: number } = {}): Promise<void> {
+/** Draws the JPEG on the canvas as the camera sent it (full size unless maxWidth is given). Nothing is added to the picture. */
+export async function drawPicture(canvas: HTMLCanvasElement, jpeg: Uint8Array | Blob, opts: { maxWidth?: number } = {}): Promise<void> {
   const blob = jpeg instanceof Blob ? jpeg : new Blob([jpeg as unknown as BlobPart], { type: 'image/jpeg' });
   // With maxWidth the picture is shrunk while it is decoded, so a grid of 100 tiles stays small in memory.
   const bitmap = await createImageBitmap(blob, opts.maxWidth ? { resizeWidth: opts.maxWidth, resizeQuality: 'medium' } : undefined);
@@ -26,15 +26,4 @@ export async function drawStamped(canvas: HTMLCanvasElement, jpeg: Uint8Array | 
   if (!ctx) throw new Error('Canvas is not available');
   ctx.drawImage(bitmap, 0, 0);
   bitmap.close();
-  const size = Math.max(14, Math.round(canvas.height / 24));
-  const pad = Math.round(size * 0.4);
-  ctx.font = `600 ${size}px "Reddit Sans", system-ui, sans-serif`;
-  ctx.textBaseline = 'top';
-  const boxW = Math.ceil(ctx.measureText(text).width) + pad * 2;
-  const boxH = size + pad * 2;
-  const y = canvas.height - boxH - pad;
-  ctx.fillStyle = 'rgba(0, 0, 0, 0.65)';
-  ctx.fillRect(pad, y, boxW, boxH);
-  ctx.fillStyle = '#ffffff';
-  ctx.fillText(text, pad * 2, y + pad);
 }

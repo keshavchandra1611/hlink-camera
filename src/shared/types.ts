@@ -20,6 +20,8 @@ export interface DiscoveredCamera {
   sources: string[];
   name?: string;
   uid?: string;
+  /** the camera's Wi-Fi hardware address, such as FC:37:6D:1B:2D:8A (from discovery) */
+  mac?: string;
 }
 
 export interface DiscoveryResult {
@@ -32,6 +34,7 @@ export interface SavedCamera {
   uid: string;
   ip: string;
   name: string;
+  mac?: string;
 }
 
 export type StreamState = 'connecting' | 'live' | 'reconnecting' | 'error' | 'auth-required';
@@ -124,6 +127,31 @@ export interface GetDetectionValue {
   detection: DetectionSettings;
 }
 
+/** Time zone, daylight saving and internet time (NTP) as the camera keeps them. */
+export interface TimeSettings {
+  /** one of TIMEZONES, for example "Asia/Calcutta" */
+  timezone: string;
+  dst: boolean;
+  ntpEnabled: boolean;
+  ntpServer: string;
+  /** hours between internet time checks, 1..24 */
+  ntpIntervalHours: number;
+}
+
+export interface GetTimeValue {
+  ip: string;
+  /** the camera's own clock, "2026-11-30 17:14:53", or "" if it did not say */
+  clock: string;
+  settings: TimeSettings;
+}
+
+export interface SetTimeRequest {
+  settings: TimeSettings;
+  /** also set the camera's clock to this computer's clock (shown in the chosen time zone) */
+  fromComputer: boolean;
+  ip?: string;
+}
+
 export interface SnapshotValue {
   ip: string;
   /** when the picture was received (milliseconds since 1970) */
@@ -161,6 +189,10 @@ export interface Api {
     getVideo(ip?: string): Promise<Result<GetVideoValue>>;
     setVideo(payload: SetVideoRequest): Promise<Result<{ replies: string[] }>>;
     snapshot(ip?: string): Promise<Result<SnapshotValue>>;
+    getTime(ip?: string): Promise<Result<GetTimeValue>>;
+    setTime(payload: SetTimeRequest): Promise<Result<{ replies: string[] }>>;
+    /** Changes the camera's password (for the login the app uses), checks it works, then saves it in the app. */
+    setPassword(newPassword: string, ip?: string): Promise<Result<{ user: string }>>;
     getImage(ip?: string): Promise<Result<GetImageValue>>;
     setImage(image: ImageSettings, ip?: string): Promise<Result<{ replies: string[] }>>;
     getDetection(ip?: string): Promise<Result<GetDetectionValue>>;
