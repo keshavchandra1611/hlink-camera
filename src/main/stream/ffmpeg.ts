@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import path from 'node:path';
 import childProcess from 'node:child_process';
 import type { ChildProcess } from 'node:child_process';
 
@@ -9,12 +10,28 @@ process.on('exit', () => {
   }
 });
 
+// Looks for the copy that ships with the app (the ffmpeg-static / ffprobe-static packages), if installed.
+function bundledBinary(name: string): string | null {
+  try {
+    const found: unknown = name === 'ffprobe' ? require('ffprobe-static').path : require('ffmpeg-static');
+    if (typeof found !== 'string' || !fs.existsSync(found)) return null;
+    // Inside a packaged app the real file sits next to app.asar, not inside it.
+    return found.replace('app.asar' + path.sep, 'app.asar.unpacked' + path.sep);
+  } catch {
+    return null; // package not installed
+  }
+}
+
+// Order: a copy installed on this computer (known to work), then the one that ships with the app, then PATH.
 export function resolveBinary(name: string): string {
+  const exe = process.platform === 'win32' ? `${name}.exe` : name;
   for (const dir of ['/opt/homebrew/bin', '/usr/local/bin']) {
-    const p = `${dir}/${name}`;
+    const p = `${dir}/${exe}`;
     if (fs.existsSync(p)) return p;
   }
-  return name; // fall back to PATH
+  const bundled = bundledBinary(name);
+  if (bundled && fs.existsSync(bundled)) return bundled;
+  return exe; // fall back to PATH
 }
 
 // Only copy when the camera is known to send H.264; HEVC (and unknown) is transcoded
@@ -102,7 +119,7 @@ export function startFfmpeg(url: string, { spawn = childProcess.spawn, onData, o
     report({
       code: null,
       missing,
-      message: missing ? 'ffmpeg was not found. Install it (brew install ffmpeg).' : `ffmpeg failed: ${redact(err.message)}`,
+      message: missing ? 'ffmpeg was not found on this computer and the copy that ships with the app is missing. Run npm install in the app folder, or install ffmpeg.' : `ffmpeg failed: ${redact(err.message)}`,
     });
   });
   child.on('exit', (code, signal) => {
